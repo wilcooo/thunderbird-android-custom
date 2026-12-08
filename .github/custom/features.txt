@@ -1,0 +1,18 @@
+# The features of Thunderbird Custom, in the order they're applied on top of upstream.
+#
+# Every custom commit names its feature in a "Custom-Feature: <name>" trailer, and the commits of a feature are kept
+# together, in this order, on the main branch. The build applies the features one by one (see apply-features.sh). A
+# feature that no longer applies to upstream, or that needs a feature that was left out, is left out of the build. If
+# the build or the tests fail with all features, the build is retried with only the basic features.
+#
+# Format: <name> <tier> [<feature it needs>...]
+# Tiers: "basic" features are kept in the fallback build, "extra" features aren't, and "infra" commits (the build
+# itself) are never applied.
+
+identity-catch-all          basic
+compose-custom-from         basic
+search-syntax               basic
+search-syntax-imap          basic   search-syntax
+search-full-text-setting    basic
+
+custom-build                infra
