@@ -351,6 +351,7 @@ class LegacyAccountStorageHandlerTest {
                 signatureIsHtml = true,
                 description = "Main identity",
                 replyTo = "reply@example.com",
+                catchAll = true,
             ),
             Identity(
                 name = "Alias",

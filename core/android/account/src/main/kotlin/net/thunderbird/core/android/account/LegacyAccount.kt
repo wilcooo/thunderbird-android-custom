@@ -167,12 +167,29 @@ data class LegacyAccount(
     fun findIdentity(address: Address): Identity? {
         // Prefer to match by email and name.
         // Fall back to email only if no identity's name matches (e.g. a renamed identity).
+        // Then fall back to a catch-all identity for the address' domain.
         return identities.find { identity ->
             identity.email.equals(address.address, ignoreCase = true) &&
                 identity.name.equals(address.personal, ignoreCase = true)
         } ?: identities.find { identity ->
             identity.email.equals(address.address, ignoreCase = true)
-        }
+        } ?: findCatchAllIdentity(address)
+    }
+
+    /**
+     * Returns an identity for [address] derived from the first catch-all identity at the address' domain, or `null`.
+     *
+     * The returned identity uses [address] as email address and description, and keeps everything else (name,
+     * signature, reply-to) of the catch-all identity. It is not part of [identities].
+     */
+    private fun findCatchAllIdentity(address: Address): Identity? {
+        val catchAllIdentity = identities.find { identity -> identity.isCatchAllFor(address.address) } ?: return null
+
+        return catchAllIdentity.copy(
+            description = address.address,
+            email = address.address,
+            catchAll = false,
+        )
     }
 
     fun getIdentity(index: Int): Identity {
