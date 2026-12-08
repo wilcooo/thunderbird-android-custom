@@ -626,6 +626,8 @@
     <string name="edit_identity_email_hint">(Required)</string>
     <string name="edit_identity_reply_to_label">Reply-to address</string>
     <string name="edit_identity_reply_to_hint">(Optional)</string>
+    <string name="edit_identity_catch_all_label">Use for every address at this domain</string>
+    <string name="edit_identity_catch_all_summary">When a message was sent to another address at the same domain (e.g. an alias or catch-all address), reply from that address. Only enable this if every address at this domain belongs to you.</string>
     <string name="edit_identity_signature_label">Signature</string>
     <string name="edit_identity_signature_hint">(Optional)</string>
 
