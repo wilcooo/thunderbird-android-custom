@@ -36,6 +36,9 @@ import com.fsck.k9.CoreResourceProvider
 import com.fsck.k9.K9.fontSizes
 import com.fsck.k9.activity.compose.MessageActions
 import com.fsck.k9.controller.MessagingController
+import com.fsck.k9.mail.search.SearchQueryParser
+import com.fsck.k9.search.LocalSearchQueryConverter
+import com.fsck.k9.search.SearchFolderResolver
 import com.fsck.k9.search.isUnified
 import com.fsck.k9.search.unifiedFolderRole
 import com.fsck.k9.ui.BuildConfig
@@ -78,7 +81,6 @@ import net.thunderbird.feature.search.legacy.LocalMessageSearchType
 import net.thunderbird.feature.search.legacy.SearchAccount
 import net.thunderbird.feature.search.legacy.api.MessageSearchField
 import net.thunderbird.feature.search.legacy.api.SearchAttribute
-import net.thunderbird.feature.search.legacy.api.SearchCondition
 import net.thunderbird.feature.search.legacy.serialization.LocalMessageSearchSerializer
 import net.thunderbird.legacy.logging.Log
 import org.koin.android.ext.android.inject
@@ -116,6 +118,9 @@ open class MessageHomeActivity :
     OnSwitchCompleteListener {
 
     private val accountManager: LegacyAccountManager by inject()
+    private val searchQueryParser: SearchQueryParser by inject()
+    private val localSearchQueryConverter: LocalSearchQueryConverter by inject()
+    private val searchFolderResolver: SearchFolderResolver by inject()
     private val defaultFolderProvider: DefaultFolderProvider by inject()
     private val generalSettingsManager: GeneralSettingsManager by inject()
     private val messagingController: MessagingController by inject()
@@ -520,65 +525,47 @@ open class MessageHomeActivity :
             // Query was received from Search Dialog
             val query = queryString.trim()
 
+            val parsedQuery = searchQueryParser.parse(query)
             val search = LocalMessageSearch().apply {
                 isManualSearch = true
-                or(
-                    SearchCondition(
-                        MessageSearchField.SENDER,
-                        SearchAttribute.CONTAINS,
-                        query,
-                    ),
-                )
-                or(
-                    SearchCondition(
-                        MessageSearchField.TO,
-                        SearchAttribute.CONTAINS,
-                        query,
-                    ),
-                )
-                or(
-                    SearchCondition(
-                        MessageSearchField.CC,
-                        SearchAttribute.CONTAINS,
-                        query,
-                    ),
-                )
-                or(
-                    SearchCondition(
-                        MessageSearchField.BCC,
-                        SearchAttribute.CONTAINS,
-                        query,
-                    ),
-                )
-                or(
-                    SearchCondition(
-                        MessageSearchField.SUBJECT,
-                        SearchAttribute.CONTAINS,
-                        query,
-                    ),
-                )
-                or(
-                    SearchCondition(
-                        MessageSearchField.MESSAGE_CONTENTS,
-                        SearchAttribute.CONTAINS,
-                        query,
-                    ),
-                )
+                remoteSearchQuery = query
+                localSearchQueryConverter.toConditions(parsedQuery)?.let { conditions -> and(conditions) }
             }
 
+            var searchAccountId: AccountId? = null
+            var searchFolderId: Long? = null
             val appData = intent.getBundleExtra(SearchManager.APP_DATA)
             if (appData != null) {
                 val searchAccountIdRaw = appData.getString(EXTRA_SEARCH_ACCOUNT)
                 if (searchAccountIdRaw != null) {
-                    search.addAccountId(AccountIdFactory.of(searchAccountIdRaw))
+                    searchAccountId = AccountIdFactory.of(searchAccountIdRaw)
                     // searches started from a folder list activity will provide an account, but no folder
                     if (appData.containsKey(EXTRA_SEARCH_FOLDER)) {
-                        val folderId = appData.getLong(EXTRA_SEARCH_FOLDER)
-                        search.addAllowedFolder(folderId)
+                        searchFolderId = appData.getLong(EXTRA_SEARCH_FOLDER)
                     }
                 } else if (BuildConfig.DEBUG) {
                     throw AssertionError("Invalid app data in search intent")
                 }
+            }
+
+            // Folder IDs are per account, so "in:" terms can only be resolved for a single account
+            val folderAccount = searchAccountId?.let { accountManager.findById(it) }
+                ?: accountManager.findAll().singleOrNull()
+            val folderScope = folderAccount?.let { searchFolderResolver.resolve(parsedQuery, it) }
+
+            if (searchAccountId != null) {
+                search.addAccountId(searchAccountId)
+            } else if (folderAccount != null && folderScope?.isUnspecified == false) {
+                search.addAccountId(folderAccount.id)
+            }
+
+            if (folderScope == null || folderScope.isUnspecified) {
+                searchFolderId?.let { search.addAllowedFolder(it) }
+            } else {
+                folderScope.folderIds.forEach { search.addAllowedFolder(it) }
+            }
+            folderScope?.excludedFolderIds?.forEach { folderId ->
+                search.and(MessageSearchField.FOLDER, folderId.toString(), SearchAttribute.NOT_EQUALS)
             }
 
             return LaunchData(

@@ -1,6 +1,7 @@
 package com.fsck.k9
 
 import android.content.Context
+import app.k9mail.legacy.mailstore.MessageStoreManager
 import net.thunderbird.core.android.common.coreAndroidCommonDiModule
 import com.fsck.k9.autocrypt.autocryptDiModule
 import com.fsck.k9.controller.controllerDiModule
@@ -10,6 +11,7 @@ import com.fsck.k9.helper.Contacts
 import com.fsck.k9.helper.DefaultTrustedSocketFactory
 import com.fsck.k9.helper.helperDiModule
 import com.fsck.k9.job.jobDiModule
+import com.fsck.k9.mail.search.SearchQueryParser
 import com.fsck.k9.mail.ssl.LocalKeyStore
 import com.fsck.k9.mail.ssl.TrustManagerFactory
 import com.fsck.k9.mail.ssl.TrustedSocketFactory
@@ -21,12 +23,17 @@ import com.fsck.k9.message.quote.quoteDiModule
 import com.fsck.k9.notification.coreNotificationDiModule
 import com.fsck.k9.power.powerDiModule
 import com.fsck.k9.preferences.preferencesDiModule
+import com.fsck.k9.search.LocalSearchQueryConverter
+import com.fsck.k9.search.SearchFolderResolver
+import com.fsck.k9.search.SearchableFolder
+import com.fsck.k9.search.folderIdFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.GlobalScope
 import net.thunderbird.core.android.network.coreAndroidNetworkDiModule
 import net.thunderbird.core.preference.storage.DefaultStorageProvider
 import net.thunderbird.core.preference.storage.StorageProvider
 import net.thunderbird.feature.account.storage.legacy.featureAccountStorageLegacyDiModule
+import net.thunderbird.feature.mail.folder.api.OutboxFolderManager
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
@@ -65,4 +72,18 @@ val legacyCoreDiModule = module {
     single { LocalKeyStoreManager(get()) }
     single<TrustedSocketFactory> { DefaultTrustedSocketFactory(get(), get()) }
     factory { EmailAddressValidator() }
+    factory { SearchQueryParser() }
+    factory { LocalSearchQueryConverter() }
+    factory {
+        val outboxFolderManager = get<OutboxFolderManager>()
+        val messageStoreManager = get<MessageStoreManager>()
+        SearchFolderResolver(
+            getFolderIdForRole = { account, role -> account.folderIdFor(role, outboxFolderManager) },
+            getFolders = { accountId ->
+                messageStoreManager.getMessageStore(accountId).getFolders(excludeLocalOnly = false) { folder ->
+                    SearchableFolder(id = folder.id, name = folder.name, serverId = folder.serverId)
+                }
+            },
+        )
+    }
 }

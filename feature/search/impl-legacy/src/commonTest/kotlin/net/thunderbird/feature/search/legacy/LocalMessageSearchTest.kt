@@ -176,6 +176,20 @@ class LocalMessageSearchTest {
     }
 
     @Test
+    fun `should prefer remote search query over conditions for remote search arguments`() {
+        // Arrange
+        val testSubject = LocalMessageSearch()
+        testSubject.and(MessageSearchField.SENDER, "example.com", SearchAttribute.CONTAINS)
+        testSubject.remoteSearchQuery = "from:example.com invoice"
+
+        // Act
+        val result = testSubject.remoteSearchArguments
+
+        // Assert
+        assertThat(result).isEqualTo("from:example.com invoice")
+    }
+
+    @Test
     fun `should return null for remote search arguments when no relevant conditions exist`() {
         // Arrange
         val testSubject = LocalMessageSearch()
