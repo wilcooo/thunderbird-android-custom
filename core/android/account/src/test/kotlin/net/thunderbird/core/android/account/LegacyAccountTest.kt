@@ -3,6 +3,11 @@ package net.thunderbird.core.android.account
 import assertk.all
 import assertk.assertThat
 import assertk.assertions.doesNotContain
+import assertk.assertions.isEqualTo
+import assertk.assertions.isNotNull
+import assertk.assertions.isNull
+import assertk.assertions.isSameInstanceAs
+import com.fsck.k9.mail.Address
 import com.fsck.k9.mail.AuthType
 import com.fsck.k9.mail.ConnectionSecurity
 import com.fsck.k9.mail.ServerSettings
@@ -22,6 +27,53 @@ class LegacyAccountTest {
             doesNotContain(PASSWORD)
             doesNotContain(EMAIL)
         }
+    }
+
+    @Test
+    fun `findIdentity should prefer an exact match over a catch-all identity`() {
+        // Arrange
+        val exactIdentity = Identity(email = "shop@catchall.example", name = "Shop")
+        val testSubject = validAccount.copy(
+            identities = listOf(CATCH_ALL_IDENTITY, exactIdentity),
+        )
+
+        // Act
+        val result = testSubject.findIdentity(Address("shop@catchall.example"))
+
+        // Assert
+        assertThat(result).isSameInstanceAs(exactIdentity)
+    }
+
+    @Test
+    fun `findIdentity should derive an identity from a catch-all identity at the address' domain`() {
+        // Arrange
+        val testSubject = validAccount.copy(
+            identities = listOf(Identity(email = EMAIL), CATCH_ALL_IDENTITY),
+        )
+
+        // Act
+        val result = testSubject.findIdentity(Address("Shop@CatchAll.example", "Some Shop"))
+
+        // Assert
+        assertThat(result).isNotNull().isEqualTo(
+            CATCH_ALL_IDENTITY.copy(
+                description = "Shop@CatchAll.example",
+                email = "Shop@CatchAll.example",
+                catchAll = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `findIdentity should return null for an address at another domain`() {
+        // Arrange
+        val testSubject = validAccount.copy(identities = listOf(CATCH_ALL_IDENTITY))
+
+        // Act
+        val result = testSubject.findIdentity(Address("someone@other.example"))
+
+        // Assert
+        assertThat(result).isNull()
     }
 
     private val validAccount get() = LegacyAccount(
@@ -70,6 +122,13 @@ class LegacyAccountTest {
     )
 
     private companion object {
+        val CATCH_ALL_IDENTITY = Identity(
+            email = "me@catchall.example",
+            name = "Me",
+            signature = "signature",
+            signatureUse = true,
+            catchAll = true,
+        )
         const val EMAIL = "test@domain.example"
         const val PASSWORD = "123456"
         const val OAUTH_STATE = "{\"refreshToken\":\"secret-refresh-token\"}"
