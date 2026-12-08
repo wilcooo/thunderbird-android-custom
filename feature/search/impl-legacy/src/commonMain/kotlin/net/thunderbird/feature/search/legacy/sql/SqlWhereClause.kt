@@ -145,6 +145,22 @@ class SqlWhereClause private constructor(
                         value
                     }
                 }
+
+                SearchAttribute.GREATER_THAN_OR_EQUALS -> {
+                    require(field.fieldType == SearchFieldType.NUMBER) {
+                        "Only number fields support GREATER_THAN_OR_EQUALS"
+                    }
+                    query.append(">= ?")
+                    value
+                }
+
+                SearchAttribute.LESS_THAN -> {
+                    require(field.fieldType == SearchFieldType.NUMBER) {
+                        "Only number fields support LESS_THAN"
+                    }
+                    query.append("< ?")
+                    value
+                }
             }
 
             selectionArgs.add(selectionArg)
