@@ -34,6 +34,7 @@ class EditIdentity : BaseActivity() {
     private lateinit var name: EditText
     private lateinit var email: EditText
     private lateinit var replyTo: EditText
+    private lateinit var catchAll: MaterialCheckBox
     private lateinit var signatureUse: MaterialCheckBox
     private lateinit var signature: EditText
     private lateinit var signatureIsHtml: MaterialCheckBox
@@ -71,6 +72,7 @@ class EditIdentity : BaseActivity() {
         name = findViewById(R.id.name)
         email = findViewById(R.id.email)
         replyTo = findViewById(R.id.reply_to)
+        catchAll = findViewById(R.id.catch_all)
         signatureUse = findViewById(R.id.signature_use)
         signature = findViewById(R.id.signature)
         signatureIsHtml = findViewById(R.id.signature_is_html)
@@ -86,6 +88,7 @@ class EditIdentity : BaseActivity() {
         name.setText(identity.name)
         email.setText(identity.email)
         replyTo.setText(identity.replyTo)
+        catchAll.isChecked = identity.catchAll
 
         signatureUse.isChecked = identity.signatureUse
         signatureUse.setOnCheckedChangeListener { _, isChecked ->
@@ -138,6 +141,7 @@ class EditIdentity : BaseActivity() {
             signature = signature.text.toString(),
             signatureIsHtml = signatureIsHtml.isChecked,
             replyTo = replyTo.text.toString().trim().takeUnless { it.isBlank() },
+            catchAll = catchAll.isChecked,
         )
 
         val editedIdentity = identity

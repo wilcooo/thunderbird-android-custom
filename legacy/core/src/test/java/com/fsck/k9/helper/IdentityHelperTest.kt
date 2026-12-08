@@ -1,5 +1,6 @@
 package com.fsck.k9.helper
 
+import assertk.all
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
@@ -117,6 +118,40 @@ class IdentityHelperTest : RobolectricTest() {
         val identity = IdentityHelper.getRecipientIdentityFromMessage(account, emptyMessage)
 
         assertThat(identity.email).isEqualTo(DEFAULT_ADDRESS)
+    }
+
+    @Test
+    fun getRecipientIdentityFromMessage_withCatchAllIdentity_returnsIdentityWithRecipientAddress() {
+        val catchAllAccount = account.copy(
+            identities = account.identities + Identity(name = "Catch-all", email = "me@own.example", catchAll = true),
+        )
+        val message = messageWithRecipients(
+            RecipientType.TO to "newsletter@example.org",
+            RecipientType.X_ORIGINAL_TO to "shop@own.example",
+            RecipientType.DELIVERED_TO to "me@own.example",
+        )
+
+        val identity = IdentityHelper.getRecipientIdentityFromMessage(catchAllAccount, message)
+
+        assertThat(identity).all {
+            prop(Identity::email).isEqualTo("shop@own.example")
+            prop(Identity::name).isEqualTo("Catch-all")
+        }
+    }
+
+    @Test
+    fun getRecipientIdentityFromMessage_withCatchAllIdentity_prefersEarlierRecipientType() {
+        val catchAllAccount = account.copy(
+            identities = account.identities + Identity(name = "Catch-all", email = "me@own.example", catchAll = true),
+        )
+        val message = messageWithRecipients(
+            RecipientType.TO to "shop@own.example",
+            RecipientType.CC to IDENTITY_2_ADDRESS,
+        )
+
+        val identity = IdentityHelper.getRecipientIdentityFromMessage(catchAllAccount, message)
+
+        assertThat(identity.email).isEqualTo("shop@own.example")
     }
 
     @Test
