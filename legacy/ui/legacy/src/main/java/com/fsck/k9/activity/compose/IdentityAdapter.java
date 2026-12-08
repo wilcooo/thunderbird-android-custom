@@ -24,10 +24,16 @@ import com.google.android.material.textview.MaterialTextView;
  * Adapter for the <em>Choose identity</em> list view.
  *
  * <p>
- * Account names are displayed as section headers, identities as selectable list items.
+ * Account names are displayed as section headers, identities as selectable list items. The last item is
+ * {@link #CUSTOM_ADDRESS_ITEM}, to send from an address that isn't an identity.
  * </p>
  */
 public class IdentityAdapter extends BaseAdapter {
+    /**
+     * The item that lets the user enter an arbitrary address to send from.
+     */
+    public static final Object CUSTOM_ADDRESS_ITEM = new Object();
+
     private final IdentityFormatter identityFormatter = DI.get(IdentityFormatter.class);
     private final LegacyAccountManager accountManager = DI.get(LegacyAccountManager.class);
 
@@ -47,6 +53,7 @@ public class IdentityAdapter extends BaseAdapter {
                 items.add(new IdentityContainer(identity, account));
             }
         }
+        items.add(CUSTOM_ADDRESS_ITEM);
         mItems = items;
     }
 
@@ -67,7 +74,8 @@ public class IdentityAdapter extends BaseAdapter {
 
     @Override
     public boolean isEnabled(int position) {
-        return (mItems.get(position) instanceof IdentityContainer);
+        Object item = mItems.get(position);
+        return item instanceof IdentityContainer || item == CUSTOM_ADDRESS_ITEM;
     }
 
     @Override
@@ -105,7 +113,7 @@ public class IdentityAdapter extends BaseAdapter {
             AccountHolder holder = (AccountHolder) view.getTag();
             holder.name.setText(account.getProfile().getName());
             holder.chip.setBackgroundColor(account.getProfile().getColor());
-        } else if (item instanceof IdentityContainer) {
+        } else {
             if (convertView != null && convertView.getTag() instanceof IdentityHolder) {
                 view = convertView;
             } else {
@@ -116,11 +124,16 @@ public class IdentityAdapter extends BaseAdapter {
                 view.setTag(holder);
             }
 
-            IdentityContainer identityContainer = (IdentityContainer) item;
-            Identity identity = identityContainer.identity;
             IdentityHolder holder = (IdentityHolder) view.getTag();
-            holder.name.setText(identity.getDescription());
-            holder.description.setText(identityFormatter.getEmailDisplayName(identity));
+            if (item instanceof IdentityContainer) {
+                IdentityContainer identityContainer = (IdentityContainer) item;
+                Identity identity = identityContainer.identity;
+                holder.name.setText(identity.getDescription());
+                holder.description.setText(identityFormatter.getEmailDisplayName(identity));
+            } else {
+                holder.name.setText(R.string.send_as_custom_address);
+                holder.description.setText(R.string.send_as_custom_address_summary);
+            }
         }
 
         return view;
