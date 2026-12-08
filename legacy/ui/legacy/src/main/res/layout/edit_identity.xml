@@ -97,6 +97,22 @@
                 android:inputType="textEmailAddress"
                 android:singleLine="true"
                 />
+
+            <com.google.android.material.checkbox.MaterialCheckBox
+                android:id="@+id/catch_all"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/edit_identity_screen_signature_layout_spacing"
+                android:text="@string/edit_identity_catch_all_label"
+                />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/catch_all_summary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/edit_identity_catch_all_summary"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                />
             <!--
         <com.google.android.material.textview.MaterialTextView
             android:text="@string/edit_identity_always_bcc_label"
