@@ -22,6 +22,40 @@ class SqlWhereClauseTest {
     ) : SearchField
 
     @Test
+    fun `should build correct SQL query for number range`() {
+        // Arrange
+        val node = SearchConditionTreeNode.Builder(
+            SearchCondition(MessageSearchField.DATE, SearchAttribute.GREATER_THAN_OR_EQUALS, "1000"),
+        )
+            .and(SearchCondition(MessageSearchField.DATE, SearchAttribute.LESS_THAN, "2000"))
+            .build()
+
+        // Act
+        val result = SqlWhereClause.Builder()
+            .withConditions(node)
+            .build()
+
+        // Assert
+        assertThat(result.selection).isEqualTo("(date >= ?) AND (date < ?)")
+        assertThat(result.selectionArgs).isEqualTo(listOf("1000", "2000"))
+    }
+
+    @Test
+    fun `should fail for number comparison on text field`() {
+        // Arrange
+        val node = SearchConditionTreeNode.Builder(
+            SearchCondition(MessageSearchField.SUBJECT, SearchAttribute.LESS_THAN, "x"),
+        ).build()
+
+        // Act & Assert
+        assertFailure {
+            SqlWhereClause.Builder()
+                .withConditions(node)
+                .build()
+        }.isInstanceOf<IllegalArgumentException>()
+    }
+
+    @Test
     fun `should build correct SQL query for NOT operator`() {
         // Arrange
         val condition = SearchCondition(MessageSearchField.SUBJECT, SearchAttribute.CONTAINS, "test")
