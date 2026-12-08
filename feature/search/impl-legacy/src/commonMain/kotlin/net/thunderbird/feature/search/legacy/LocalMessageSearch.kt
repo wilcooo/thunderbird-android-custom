@@ -30,6 +30,11 @@ class LocalMessageSearch : MessageSearchSpecification {
     var type: LocalMessageSearchType = LocalMessageSearchType.Account
     var isManualSearch: Boolean = false
 
+    /**
+     * The query the user typed for a manual search, used for remote searches. See [remoteSearchArguments].
+     */
+    var remoteSearchQuery: String? = null
+
     // since the uuid isn't in the message table it's not in the tree neither
     private val accountIdSet: MutableSet<AccountId> = HashSet()
     private var conditionsRoot: SearchConditionTreeNode? = null
@@ -172,7 +177,7 @@ class LocalMessageSearch : MessageSearchSpecification {
      * very dirty fix for remotesearch support atm
      */
     val remoteSearchArguments: String?
-        get() = leafSet.firstNotNullOfOrNull { node ->
+        get() = remoteSearchQuery ?: leafSet.firstNotNullOfOrNull { node ->
             node.condition?.takeIf {
                 it.field == MessageSearchField.SUBJECT || it.field == MessageSearchField.SENDER
             }?.value
