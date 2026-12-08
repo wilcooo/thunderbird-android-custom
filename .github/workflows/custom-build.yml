@@ -1,0 +1,233 @@
+---
+# Builds "Thunderbird Custom": the latest upstream main branch with this repository's own commits on top.
+#
+# The custom features are applied onto upstream in the runner only; nothing is pushed. Features that no longer apply
+# are left out, and an issue is opened. See .github/custom/ and CUSTOM_BUILD.md.
+name: Custom build
+
+on:
+  schedule:
+    # Mondays, 04:17 UTC
+    - cron: '17 4 * * 1'
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'CUSTOM_BUILD.md'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Build even if a release for this upstream and custom version exists'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: custom-build
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: https://github.com/thunderbird/thunderbird-android.git
+  UPSTREAM_BRANCH: main
+  APPLICATION_ID: net.thunderbird.android.custom
+  APP_NAME: Thunderbird Custom
+  # The upstream remote is added below; without this, gh would use the upstream repository.
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  build:
+    name: Build and release
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Prepare
+        id: prepare
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "$UPSTREAM_REPO"
+          git fetch --no-tags upstream "$UPSTREAM_BRANCH"
+
+          echo "custom_commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "custom_sha=$(git rev-parse --short=10 HEAD)" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=$(git rev-parse --short=10 "upstream/$UPSTREAM_BRANCH")" >> "$GITHUB_OUTPUT"
+
+          # The build scripts check out other commits, so run them from outside the working tree.
+          cp -r .github/custom "$RUNNER_TEMP/custom"
+
+          # Use upstream's current GitHub actions and Gradle settings in the steps below.
+          git checkout --quiet --detach "upstream/$UPSTREAM_BRANCH"
+
+      - name: Check for existing release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+          UPSTREAM_SHA: ${{ steps.prepare.outputs.upstream_sha }}
+          CUSTOM_SHA: ${{ steps.prepare.outputs.custom_sha }}
+        run: |
+          EXISTING=$(gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -- "-$UPSTREAM_SHA-$CUSTOM_SHA\$" || true)
+          if [ -n "$EXISTING" ] && [ "$FORCE" != "true" ]; then
+            echo "Release $EXISTING already exists, nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cleanup disk
+        if: steps.check.outputs.skip != 'true'
+        uses: ./.github/actions/disk-cleanup
+
+      - name: Setup Gradle environment
+        if: steps.check.outputs.skip != 'true'
+        uses: ./.github/actions/setup-gradle
+
+      - name: Fit Gradle to the runner
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          # setup-gradle copies upstream's .github/ci-gradle.properties, which gives Gradle a 10 GB heap and 4 workers.
+          # That fits the runners of public repositories, but runners of private repositories have less memory, and
+          # the build gets killed when it runs out. Size the heap to the runner, and add swap as a safety net.
+          MEMORY_MB=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
+          HEAP_MB=$(( MEMORY_MB * 60 / 100 ))
+          if [ "$HEAP_MB" -gt 10240 ]; then HEAP_MB=10240; fi
+          PROPERTIES=~/.gradle/gradle.properties
+          sed -i -E "s/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx${HEAP_MB}m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8 -XX:+UseG1GC/" "$PROPERTIES"
+          sed -i -E "s/^org.gradle.workers.max=.*/org.gradle.workers.max=$(nproc)/" "$PROPERTIES"
+          grep -q -- "-Xmx${HEAP_MB}m" "$PROPERTIES"
+
+          # Best effort: only when there's plenty of disk space left for the build itself.
+          if [ "$(df --output=avail -BG /mnt | tail -n 1 | tr -dc 0-9)" -gt 24 ]; then
+            { sudo fallocate -l 8G /mnt/custom-build.swap &&
+              sudo chmod 600 /mnt/custom-build.swap &&
+              sudo mkswap /mnt/custom-build.swap > /dev/null &&
+              sudo swapon /mnt/custom-build.swap; } || echo "Could not add swap"
+          fi
+
+          echo "CPUs: $(nproc), memory: ${MEMORY_MB} MB, Gradle heap: ${HEAP_MB} MB"
+          free -m
+          df -h / /mnt
+
+      - name: Configure signing
+        if: steps.check.outputs.skip != 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CUSTOM_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.CUSTOM_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CUSTOM_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret CUSTOM_KEYSTORE_BASE64 is not set. See CUSTOM_BUILD.md."
+            exit 1
+          fi
+          mkdir -p .signing
+          echo "$KEYSTORE_BASE64" | base64 --decode > .signing/custom.p12
+          # Read by build-plugin/src/main/kotlin/SigningExtensions.kt for the "daily" build type
+          {
+            echo "tb.daily.storeFile=$GITHUB_WORKSPACE/.signing/custom.p12"
+            echo "tb.daily.storePassword=$KEYSTORE_PASSWORD"
+            echo "tb.daily.keyAlias=$KEY_ALIAS"
+            echo "tb.daily.keyPassword=$KEYSTORE_PASSWORD"
+          } > .signing/tb.daily.upload.properties
+
+      - name: Apply features, test and build
+        if: steps.check.outputs.skip != 'true'
+        id: build
+        env:
+          CUSTOM_COMMIT: ${{ steps.prepare.outputs.custom_commit }}
+        run: '"$RUNNER_TEMP/custom/build.sh" "$CUSTOM_COMMIT" "upstream/$UPSTREAM_BRANCH"'
+
+      - name: Verify APK
+        if: steps.check.outputs.skip != 'true'
+        id: apk
+        run: |
+          APK=$(find app-thunderbird/build/outputs/apk/foss/daily -name '*.apk' | head -n 1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort | tail -n 1)
+          BADGING=$("$AAPT" dump badging "$APK")
+          echo "$BADGING" | head -n 1
+          echo "$BADGING" | grep -q "package: name='$APPLICATION_ID'"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -n 1)
+          "$APKSIGNER" verify --print-certs "$APK" | grep "certificate SHA-256 digest"
+
+          OUT="thunderbird-custom-${{ steps.build.outputs.version_name }}.apk"
+          cp "$APK" "$OUT"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+
+      - name: Run quality checks (informational)
+        if: steps.check.outputs.skip != 'true'
+        continue-on-error: true
+        run: ./gradlew --continue spotlessCheck detekt
+
+      - name: Publish release
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.build.outputs.version_name }}
+          APK: ${{ steps.apk.outputs.path }}
+          UPSTREAM_SHA: ${{ steps.prepare.outputs.upstream_sha }}
+          CUSTOM_SHA: ${{ steps.prepare.outputs.custom_sha }}
+          REPORT: ${{ steps.build.outputs.report }}
+          LEVEL: ${{ steps.build.outputs.level }}
+        run: |
+          TAG="v$VERSION_NAME-$UPSTREAM_SHA-$CUSTOM_SHA"
+          NOTES=$(printf '%s\n\n%s\n\n%s\n\n%s\n\n%s\n' \
+            "Upstream: thunderbird/thunderbird-android@$UPSTREAM_SHA ($UPSTREAM_BRANCH)" \
+            "Features ($CUSTOM_SHA):" \
+            "$("$RUNNER_TEMP/custom/summary.sh" "$REPORT" "$LEVEL" || true)" \
+            "Commits:" \
+            "$(git log --reverse --format='- %s' "upstream/$UPSTREAM_BRANCH..HEAD")")
+          # Tag the custom commit that was built; the applied commits only exist in this runner.
+          gh release create "$TAG" "$APK" \
+            --target "${{ github.sha }}" \
+            --title "Thunderbird Custom ${{ steps.build.outputs.version_name }}" \
+            --notes "$NOTES"
+
+      - name: Show memory and disk usage
+        if: always() && steps.check.outputs.skip != 'true'
+        run: |
+          free -m
+          df -h / /mnt
+          sudo dmesg | grep -i -E "out of memory|killed process" | tail -n 5 || true
+
+      - name: Report problems in an issue
+        if: always() && steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          REPORT: ${{ steps.build.outputs.report }}
+          LEVEL: ${{ steps.build.outputs.level }}
+          UPSTREAM_SHA: ${{ steps.prepare.outputs.upstream_sha }}
+          CUSTOM_SHA: ${{ steps.prepare.outputs.custom_sha }}
+        run: |
+          TITLE="Thunderbird Custom needs attention"
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ "$BUILD_OUTCOME" != success ]; then
+            BODY=$(printf '%s\n\n%s\n' \
+              "The build of upstream $UPSTREAM_SHA with custom $CUSTOM_SHA failed, also with only the basic features." \
+              "Run: $RUN_URL")
+          elif SUMMARY=$("$RUNNER_TEMP/custom/summary.sh" "$REPORT" "$LEVEL"); then
+            BODY=""
+          else
+            BODY=$(printf '%s\n\n%s\n\n%s\n' \
+              "A build of upstream $UPSTREAM_SHA with custom $CUSTOM_SHA was released, but without some features:" \
+              "$SUMMARY" "Run: $RUN_URL")
+          fi
+
+          ISSUE=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$BODY" ]; then
+            if [ -n "$ISSUE" ]; then
+              gh issue comment "$ISSUE" --body "$BODY"
+            else
+              gh issue create --title "$TITLE" --body "$BODY"
+            fi
+          elif [ -n "$ISSUE" ]; then
+            gh issue close "$ISSUE" --comment "Fixed: a build with all features was released."
+          fi
