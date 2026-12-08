@@ -1,0 +1,93 @@
+# Thunderbird Custom
+
+A personal build of [Thunderbird for Android](https://github.com/thunderbird/thunderbird-android): the latest upstream
+`main` branch plus the commits in this repository. It installs as a separate app, **Thunderbird Custom**
+(`net.thunderbird.android.custom`), next to the official Thunderbird app.
+
+## Installing and updating
+
+1. Open the [Releases](../../releases) page on your phone (logged in to GitHub) and download the newest APK.
+2. Install it. Android asks once to allow installing apps from your browser.
+3. Move your accounts: in the official app, use *Settings → Export settings*; in Thunderbird Custom, use
+   *Settings → Import settings* with that file. Passwords aren't exported, so you're asked for them once.
+
+**Automatic updates:** install [Obtainium](https://github.com/ImranR98/Obtainium), add this repository's URL as an app,
+and enter a GitHub personal access token (read-only access to this repository) in Obtainium's settings, because the
+repository is private. Obtainium then notifies you about and installs new releases.
+
+A new release is built every Monday if upstream changed, and whenever the custom commits change.
+
+## What's different
+
+### Send from any address
+
+In the compose screen, tap the sender address and choose **Use another address…**. The field is pre-filled with the
+current address with the part before the `@` selected, so to send from `shop@example.com` you only type `shop`. The
+current identity's name and signature are kept. Your outgoing mail server has to accept the address.
+
+### Reply from the address a message was sent to
+
+Edit an identity (*Account settings → Sending mail → Manage identities*) and enable **Use for every address at this
+domain**. Replies to a message sent to any address at that domain, e.g. a catch-all or alias address, are then sent
+from that address. Those addresses are also treated as yours: they're left out of *Reply all* and shown as "me".
+Only enable this if every address at the domain belongs to you.
+
+### Search
+
+Search understands a subset of the Gmail search syntax. All words have to match, in any order.
+
+|                                  Query                                  |                                           Finds messages                                           |
+|-------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
+| `invoice 2024`                                                          | containing both words (sender, recipients, subject, or text)                                       |
+| `"order confirmation"`                                                  | containing the exact phrase                                                                        |
+| `from:example.com`                                                      | from an address or name containing `example.com`                                                   |
+| `to:shop@example.com`                                                   | sent to that address (To, Cc, or Bcc)                                                              |
+| `cc:`, `bcc:`, `subject:`                                               | with the text in that field                                                                        |
+| `in:sent`, `in:inbox`, `in:drafts`, `in:trash`, `in:spam`, `in:archive` | in that special folder                                                                             |
+| `in:receipts`, `in:"Old Stuff"`                                         | in the folder with that name                                                                       |
+| `in:anywhere`                                                           | in all folders of the account (by default, a search started in a folder only searches that folder) |
+| `is:unread`, `is:read`, `is:starred`, `is:unstarred`                    | with that status                                                                                   |
+| `has:attachment`                                                        | with attachments                                                                                   |
+| `after:2024/01/31`, `before:2024-02-01`                                 | dated on or after, or before, the date                                                             |
+| `newer_than:7d`, `older_than:1y`                                        | newer or older than a number of days (`d`), weeks (`w`), months (`m`), or years (`y`)              |
+| `from:alice OR from:bob`                                                | matching either term (`OR` in capitals)                                                            |
+| `-from:newsletter`                                                      | not matching the term                                                                              |
+
+Search first looks through the messages on your phone, which is instant. *Search messages on server* (in the menu,
+when searching in a single folder) sends the same query to your IMAP server.
+
+#### Making search complete and fast
+
+Search on the phone only finds messages the app has downloaded. To make it find everything, change the account's
+*Fetching mail* settings:
+
+- **Sync messages from:** *any time (no limit)*
+- **Local folder size:** *all messages*
+- **Fetch messages up to:** for example *32 KiB*. Text of messages up to this size is downloaded and indexed. Larger
+  messages are downloaded partially, so attachments don't fill your phone.
+
+This takes storage roughly in proportion to the number of messages (very roughly 100–200 MB per 10,000 messages with a
+32 KiB limit) and the first sync takes a while.
+
+For server searches, enable *Account settings → Search → Search message text on server* if your server has a full-text
+index. On a self-hosted Dovecot server, enable the
+[FTS Flatcurve plugin](https://doc.dovecot.org/main/core/plugins/fts_flatcurve.html); hosted providers such as Fastmail
+already index mail. Without an index, searching message text on the server can be slow.
+
+## Limitations
+
+- **Daily quality:** this follows upstream's `main` branch, the same code as Thunderbird Daily.
+- **OAuth sign-in** (Gmail, Outlook, Yahoo, AOL) is registered for the official app and likely doesn't work here.
+  Accounts with a password or app password work.
+
+## Maintenance
+
+[`.github/workflows/custom-build.yml`](.github/workflows/custom-build.yml) re-applies the custom commits onto the
+latest upstream `main` in the build runner, runs the tests of the changed modules, builds the APK with the key in the
+`CUSTOM_KEYSTORE_*` secrets, and publishes a release. Nothing is pushed back to this repository.
+
+If the custom commits no longer apply, the workflow opens an issue. Rebase the commits onto upstream `main`, resolve
+the conflicts, and push to `main` (with `--force-with-lease`); that starts a new build.
+
+**Keep a backup of the signing key.** Without it, a new key is needed, and Android only accepts updates signed with
+the same key, so the app would have to be uninstalled and set up again.
