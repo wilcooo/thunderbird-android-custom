@@ -643,6 +643,10 @@
     <string name="default_identity_description">Initial identity</string>
     <string name="choose_identity_title">Choose identity</string>
     <string name="send_as">Send as</string>
+    <string name="send_as_custom_address">Use another address…</string>
+    <string name="send_as_custom_address_summary">Send from any address, e.g. an alias at your own domain</string>
+    <string name="send_as_custom_address_title">Send from address</string>
+    <string name="send_as_custom_address_hint">Email address</string>
 
     <string name="no_removable_identity">You can\'t remove your only identity</string>
     <string name="identity_has_no_email">You can\'t use an identity without an email address</string>
