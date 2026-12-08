@@ -12,11 +12,13 @@ interface SearchSettingsContract {
     data class State(
         val subtitle: String? = null,
         val serverSearchLimit: SelectOption,
+        val serverFullTextSearch: Boolean = false,
     )
 
     sealed interface Event {
         data object OnBackPressed : Event
         data class OnServerSearchLimitChange(val serverSearchLimit: Int) : Event
+        data class OnServerFullTextSearchToggle(val serverFullTextSearch: Boolean) : Event
     }
 
     sealed interface Effect {
