@@ -114,6 +114,7 @@ internal class AccountSettingsWriter(
                 signatureUse = identity.settings["signatureUse"] as? Boolean ?: false,
                 signatureIsHtml = identity.settings["signatureIsHtml"] as? Boolean ?: false,
                 replyTo = identity.settings["replyTo"] as? String,
+                catchAll = identity.settings["catchAll"] as? Boolean ?: false,
             )
         }
         val avatar = AvatarDto(

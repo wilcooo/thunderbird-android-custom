@@ -42,6 +42,9 @@ class IdentitySettingsDescriptions {
         s.put("replyTo", Settings.versions(
                 new V(1, new OptionalEmailAddressSetting())
         ));
+        s.put("catchAll", Settings.versions(
+                new V(114, new BooleanSetting(false))
+        ));
 
         SETTINGS = Collections.unmodifiableMap(s);
 

@@ -282,6 +282,7 @@ class LegacyAccountStorageHandler(
             val signatureIsHtml = storage.getBoolean(keyGen.create("signatureIsHtml.$ident"), false)
             val description = storage.getStringOrNull(keyGen.create("$IDENTITY_DESCRIPTION_KEY.$ident"))
             val replyTo = storage.getStringOrNull(keyGen.create("replyTo.$ident"))
+            val catchAll = storage.getBoolean(keyGen.create("catchAll.$ident"), false)
             if (email != null) {
                 val identity = Identity(
                     name = name,
@@ -291,6 +292,7 @@ class LegacyAccountStorageHandler(
                     signatureIsHtml = signatureIsHtml,
                     description = description,
                     replyTo = replyTo,
+                    catchAll = catchAll,
                 )
                 newIdentities.add(identity)
                 gotOne = true
@@ -479,6 +481,7 @@ class LegacyAccountStorageHandler(
                 editor.putBoolean(keyGen.create("signatureIsHtml.$ident"), identity.signatureIsHtml)
                 editor.putString(keyGen.create("$IDENTITY_DESCRIPTION_KEY.$ident"), identity.description)
                 editor.putString(keyGen.create("replyTo.$ident"), identity.replyTo)
+                editor.putBoolean(keyGen.create("catchAll.$ident"), identity.catchAll)
                 ident++
             }
         }
@@ -501,6 +504,7 @@ class LegacyAccountStorageHandler(
                 editor.remove(keyGen.create("signatureIsHtml.$identityIndex"))
                 editor.remove(keyGen.create("$IDENTITY_DESCRIPTION_KEY.$identityIndex"))
                 editor.remove(keyGen.create("replyTo.$identityIndex"))
+                editor.remove(keyGen.create("catchAll.$identityIndex"))
                 gotOne = true
             }
             identityIndex++

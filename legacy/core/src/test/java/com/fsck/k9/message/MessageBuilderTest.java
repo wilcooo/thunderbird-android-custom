@@ -535,7 +535,8 @@ public class MessageBuilderTest extends RobolectricTest {
                 null,
                 false,
                 false,
-                null
+                null,
+                false
         );
     }
 }
