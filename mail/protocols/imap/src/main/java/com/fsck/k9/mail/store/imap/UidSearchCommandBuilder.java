@@ -46,15 +46,12 @@ class UidSearchCommandBuilder {
             return;
         }
 
-        String encodedQuery = ImapUtility.encodeString(queryString);
-        if (performFullTextSearch) {
-            builder.append(" TEXT ").append(encodedQuery);
+        String searchKeys = ImapSearchKeys.create(queryString, performFullTextSearch);
+        if (searchKeys != null) {
+            builder.append(' ').append(searchKeys);
         } else {
-            builder.append(" OR OR OR OR SUBJECT ").append(encodedQuery)
-                    .append(" FROM ").append(encodedQuery)
-                    .append(" TO ").append(encodedQuery)
-                    .append(" CC ").append(encodedQuery)
-                    .append(" BCC ").append(encodedQuery);
+            // The query has no terms IMAP can search for. The local search will narrow down the results.
+            builder.append(" ALL");
         }
     }
 
