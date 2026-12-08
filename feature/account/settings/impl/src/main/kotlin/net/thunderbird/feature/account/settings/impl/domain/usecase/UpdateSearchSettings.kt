@@ -20,6 +20,10 @@ internal class UpdateSearchSettings(
                 is UpdateSearchSettingsCommand.UpdateServerSearchLimit -> {
                     account.copy(remoteSearchNumResults = command.value)
                 }
+
+                is UpdateSearchSettingsCommand.UpdateServerFullTextSearch -> {
+                    account.copy(isRemoteSearchFullText = command.value)
+                }
             }
         }
             ?.let { Outcome.success(Unit) }

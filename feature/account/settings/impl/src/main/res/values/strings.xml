@@ -59,6 +59,8 @@
     <string name="account_settings_remote_search_num_results_entries_500">500</string>
     <string name="account_settings_remote_search_num_results_entries_1000">1000</string>
     <string name="account_settings_remote_search_num_label">Server search limit</string>
+    <string name="account_settings_remote_search_full_text_label">Search message text on server</string>
+    <string name="account_settings_remote_search_full_text_summary">When searching on the server, also search the text of messages, not only the subject, sender, and recipients. This can be slow on servers without a full-text search index.</string>
 
     <string name="account_settings_mail_display_count_label">Local folder size</string>
 
