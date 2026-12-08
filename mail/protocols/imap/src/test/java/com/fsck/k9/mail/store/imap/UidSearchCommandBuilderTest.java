@@ -35,4 +35,14 @@ public class UidSearchCommandBuilderTest {
         assertEquals("UID SEARCH OR OR OR OR SUBJECT \"query\" FROM \"query\" TO \"query\" CC \"query\"" +
                 " BCC \"query\" NOT DELETED", command);
     }
+
+    @Test
+    public void build_withQueryWithoutSearchableTerms_searchesAll() {
+        String command = new UidSearchCommandBuilder()
+                .performFullTextSearch(false)
+                .queryString("has:attachment")
+                .build();
+
+        assertEquals("UID SEARCH ALL", command);
+    }
 }
