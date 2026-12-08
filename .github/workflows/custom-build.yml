@@ -1,0 +1,267 @@
+---
+# Builds "Thunderbird Custom": the latest upstream main branch with this repository's own commits on top.
+#
+# The custom commits are re-applied onto upstream in the runner only; nothing is pushed. If they no longer apply,
+# an issue is opened and no build is made. See CUSTOM_BUILD.md.
+name: Custom build
+
+on:
+  schedule:
+    # Mondays, 04:17 UTC
+    - cron: '17 4 * * 1'
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'CUSTOM_BUILD.md'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Build even if a release for this upstream and custom version exists'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: custom-build
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: https://github.com/thunderbird/thunderbird-android.git
+  UPSTREAM_BRANCH: main
+  APPLICATION_ID: net.thunderbird.android.custom
+  APP_NAME: Thunderbird Custom
+  # The upstream remote is added below; without this, gh would use the upstream repository.
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  build:
+    name: Build and release
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Apply custom commits onto upstream
+        id: rebase
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "$UPSTREAM_REPO"
+          git fetch --no-tags upstream "$UPSTREAM_BRANCH"
+
+          CUSTOM_SHA=$(git rev-parse --short=10 HEAD)
+          UPSTREAM_SHA=$(git rev-parse --short=10 "upstream/$UPSTREAM_BRANCH")
+          echo "custom_sha=$CUSTOM_SHA" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+
+          # The custom commits delete .github/dependabot.yml, so Dependabot doesn't open pull requests here.
+          # Keep it deleted when upstream changes it.
+          rebase_ok=true
+          git rebase "upstream/$UPSTREAM_BRANCH" || rebase_ok=false
+          while [ "$rebase_ok" = false ] && [ "$(git diff --name-only --diff-filter=U)" = ".github/dependabot.yml" ]; do
+            git rm -q .github/dependabot.yml
+            rebase_ok=true
+            GIT_EDITOR=true git rebase --continue || rebase_ok=false
+          done
+
+          if [ "$rebase_ok" = false ]; then
+            CONFLICTS=$(git diff --name-only --diff-filter=U)
+            git rebase --abort
+            TITLE="Custom commits no longer apply to upstream"
+            BODY=$(printf '%s\n\n%s\n\n```\n%s\n```\n\n%s' \
+              "The custom commits ($CUSTOM_SHA) conflict with upstream $UPSTREAM_BRANCH ($UPSTREAM_SHA)." \
+              "Conflicting files:" "$CONFLICTS" \
+              "Rebase the custom commits onto upstream and push to main. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
+            if [ -z "$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[].number')" ]; then
+              gh issue create --title "$TITLE" --body "$BODY"
+            fi
+            echo "::error::Custom commits conflict with upstream: $CONFLICTS"
+            exit 1
+          fi
+
+          echo "Custom commits:"
+          git log --oneline "upstream/$UPSTREAM_BRANCH..HEAD"
+
+      - name: Check for existing release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+          UPSTREAM_SHA: ${{ steps.rebase.outputs.upstream_sha }}
+          CUSTOM_SHA: ${{ steps.rebase.outputs.custom_sha }}
+        run: |
+          EXISTING=$(gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -- "-$UPSTREAM_SHA-$CUSTOM_SHA\$" || true)
+          if [ -n "$EXISTING" ] && [ "$FORCE" != "true" ]; then
+            echo "Release $EXISTING already exists, nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cleanup disk
+        if: steps.check.outputs.skip != 'true'
+        uses: ./.github/actions/disk-cleanup
+
+      - name: Setup Gradle environment
+        if: steps.check.outputs.skip != 'true'
+        uses: ./.github/actions/setup-gradle
+
+      - name: Fit Gradle to the runner
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          # setup-gradle copies upstream's .github/ci-gradle.properties, which gives Gradle a 10 GB heap and 4 workers.
+          # That fits the runners of public repositories, but runners of private repositories have less memory, and
+          # the build gets killed when it runs out. Size the heap to the runner, and add swap as a safety net.
+          MEMORY_MB=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
+          HEAP_MB=$(( MEMORY_MB * 60 / 100 ))
+          if [ "$HEAP_MB" -gt 10240 ]; then HEAP_MB=10240; fi
+          PROPERTIES=~/.gradle/gradle.properties
+          sed -i -E "s/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx${HEAP_MB}m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8 -XX:+UseG1GC/" "$PROPERTIES"
+          sed -i -E "s/^org.gradle.workers.max=.*/org.gradle.workers.max=$(nproc)/" "$PROPERTIES"
+          grep -q -- "-Xmx${HEAP_MB}m" "$PROPERTIES"
+
+          # Best effort: only when there's plenty of disk space left for the build itself.
+          if [ "$(df --output=avail -BG /mnt | tail -n 1 | tr -dc 0-9)" -gt 24 ]; then
+            { sudo fallocate -l 8G /mnt/custom-build.swap &&
+              sudo chmod 600 /mnt/custom-build.swap &&
+              sudo mkswap /mnt/custom-build.swap > /dev/null &&
+              sudo swapon /mnt/custom-build.swap; } || echo "Could not add swap"
+          fi
+
+          echo "CPUs: $(nproc), memory: ${MEMORY_MB} MB, Gradle heap: ${HEAP_MB} MB"
+          free -m
+          df -h / /mnt
+
+      - name: Configure custom app
+        if: steps.check.outputs.skip != 'true'
+        id: configure
+        env:
+          UPSTREAM_SHA: ${{ steps.rebase.outputs.upstream_sha }}
+          CUSTOM_SHA: ${{ steps.rebase.outputs.custom_sha }}
+        run: |
+          # Same approach as upstream's shippable_builds.yml: adjust the build file in the runner only.
+          # A version code based on the date always increases, so the app can be updated in place.
+          VERSION_CODE=$(date -u +%y%m%d%H)
+          DATE=$(date -u +%Y%m%d)
+          GRADLE_FILE=app-thunderbird/build.gradle.kts
+          STRINGS_FILE=app-thunderbird/src/daily/res/values/strings.xml
+
+          sed -i -E "s/versionCode = [0-9]+/versionCode = $VERSION_CODE/" "$GRADLE_FILE"
+          sed -i "s/applicationIdSuffix = \".daily\"/applicationIdSuffix = \".custom\"/" "$GRADLE_FILE"
+          sed -i "s/versionNameSuffix = \"a1\"/versionNameSuffix = \"-custom.$DATE\"/" "$GRADLE_FILE"
+          sed -i "s|>Thunderbird Daily<|>$APP_NAME<|" "$STRINGS_FILE"
+
+          # Fail loudly if upstream changed the build file in a way the commands above don't handle.
+          grep -q "versionCode = $VERSION_CODE" "$GRADLE_FILE"
+          grep -q 'applicationIdSuffix = ".custom"' "$GRADLE_FILE"
+          grep -q "versionNameSuffix = \"-custom.$DATE\"" "$GRADLE_FILE"
+          grep -q ">$APP_NAME<" "$STRINGS_FILE"
+
+          VERSION_NAME=$(sed -n -E 's/.*versionName = "([^"]+)".*/\1/p' "$GRADLE_FILE" | head -n 1)
+          echo "version_name=$VERSION_NAME-custom.$DATE" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION_NAME-custom.$DATE-$UPSTREAM_SHA-$CUSTOM_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Configure signing
+        if: steps.check.outputs.skip != 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CUSTOM_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.CUSTOM_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CUSTOM_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret CUSTOM_KEYSTORE_BASE64 is not set. See CUSTOM_BUILD.md."
+            exit 1
+          fi
+          mkdir -p .signing
+          echo "$KEYSTORE_BASE64" | base64 --decode > .signing/custom.p12
+          # Read by build-plugin/src/main/kotlin/SigningExtensions.kt for the "daily" build type
+          {
+            echo "tb.daily.storeFile=$GITHUB_WORKSPACE/.signing/custom.p12"
+            echo "tb.daily.storePassword=$KEYSTORE_PASSWORD"
+            echo "tb.daily.keyAlias=$KEY_ALIAS"
+            echo "tb.daily.keyPassword=$KEYSTORE_PASSWORD"
+          } > .signing/tb.daily.upload.properties
+
+      - name: Run tests of modules with custom changes
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          ./gradlew --continue \
+            :mail:common:testsOnCi \
+            :mail:protocols:imap:testsOnCi \
+            :core:android:account:testsOnCi \
+            :feature:account:storage:legacy:testsOnCi \
+            :feature:search:impl-legacy:testsOnCi \
+            :legacy:core:testsOnCi \
+            :legacy:ui:legacy:testsOnCi \
+            :feature:account:settings:impl:testsOnCi
+
+      - name: Build APK
+        if: steps.check.outputs.skip != 'true'
+        run: ./gradlew :app-thunderbird:assembleFossDaily
+
+      - name: Verify APK
+        if: steps.check.outputs.skip != 'true'
+        id: apk
+        run: |
+          APK=$(find app-thunderbird/build/outputs/apk/foss/daily -name '*.apk' | head -n 1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort | tail -n 1)
+          BADGING=$("$AAPT" dump badging "$APK")
+          echo "$BADGING" | head -n 1
+          echo "$BADGING" | grep -q "package: name='$APPLICATION_ID'"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -n 1)
+          "$APKSIGNER" verify --print-certs "$APK" | grep "certificate SHA-256 digest"
+
+          OUT="thunderbird-custom-${{ steps.configure.outputs.version_name }}.apk"
+          cp "$APK" "$OUT"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+
+      - name: Run quality checks (informational)
+        if: steps.check.outputs.skip != 'true'
+        continue-on-error: true
+        run: ./gradlew --continue spotlessCheck detekt
+
+      - name: Publish release
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.configure.outputs.tag }}
+          APK: ${{ steps.apk.outputs.path }}
+          UPSTREAM_SHA: ${{ steps.rebase.outputs.upstream_sha }}
+          CUSTOM_SHA: ${{ steps.rebase.outputs.custom_sha }}
+        run: |
+          NOTES=$(printf '%s\n\n%s\n\n%s\n%s\n' \
+            "Upstream: thunderbird/thunderbird-android@$UPSTREAM_SHA ($UPSTREAM_BRANCH)" \
+            "Custom commits ($CUSTOM_SHA):" \
+            "$(git log --format='- %s' "upstream/$UPSTREAM_BRANCH..HEAD")" \
+            "")
+          # Tag the custom commit that was built; the rebased commits only exist in this runner.
+          gh release create "$TAG" "$APK" \
+            --target "${{ github.sha }}" \
+            --title "Thunderbird Custom ${{ steps.configure.outputs.version_name }}" \
+            --notes "$NOTES"
+
+      - name: Show memory and disk usage
+        if: always() && steps.check.outputs.skip != 'true'
+        run: |
+          free -m
+          df -h / /mnt
+          sudo dmesg | grep -i -E "out of memory|killed process" | tail -n 5 || true
+
+      - name: Close conflict issue
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for number in $(gh issue list --state open --search 'in:title "Custom commits no longer apply to upstream"' --json number --jq '.[].number'); do
+            gh issue close "$number" --comment "Fixed: a new build was released."
+          done
