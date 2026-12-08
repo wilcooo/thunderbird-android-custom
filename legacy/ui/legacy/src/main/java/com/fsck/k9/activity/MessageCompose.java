@@ -65,9 +65,11 @@ import app.k9mail.legacy.message.controller.MessagingListener;
 import app.k9mail.legacy.message.controller.SimpleMessagingListener;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.fsck.k9.EmailAddressValidator;
 import com.fsck.k9.K9;
 import com.fsck.k9.activity.MessageLoaderHelper.MessageLoaderCallbacks;
 import com.fsck.k9.activity.compose.AttachmentPresenter;
+import com.fsck.k9.activity.compose.CustomFromAddressDialog;
 import com.fsck.k9.activity.compose.AttachmentPresenter.AttachmentMvpView;
 import com.fsck.k9.activity.compose.AttachmentPresenter.WaitingAction;
 import com.fsck.k9.activity.compose.ComposeCryptoStatus;
@@ -251,6 +253,8 @@ public class MessageCompose extends BaseActivity implements OnClickListener,
     private final WebViewConfigProvider webViewConfigProvider = DI.get(WebViewConfigProvider.class);
     private final DisplayHtml displayHtml = DI.get(DisplayHtmlUiFactory.class).createForMessageCompose();
     private final HtmlSignatureSanitizer htmlSignatureSanitizer = DI.get(HtmlSignatureSanitizer.class);
+    private final CustomFromAddressDialog customFromAddressDialog =
+            new CustomFromAddressDialog(DI.get(EmailAddressValidator.class));
 
     private final IntentDataMapper indentDataMapper = DI.get(IntentDataMapper.class);
 
@@ -1149,6 +1153,17 @@ public class MessageCompose extends BaseActivity implements OnClickListener,
         switchToIdentity(identity);
     }
 
+    /**
+     * Sends from an arbitrary address, keeping the name, signature, and reply-to address of the current identity.
+     *
+     * <p>
+     * Like other identity changes, the address is stored in the identity header of drafts.
+     * </p>
+     */
+    private void onCustomFromAddressChosen(String address) {
+        switchToIdentity(identity.withEmail(address));
+    }
+
     private void showPopupMenu(View view) {
         PopupMenu popup = new PopupMenu(this, view);
         MenuInflater inflater = popup.getMenuInflater();
@@ -1472,8 +1487,14 @@ public class MessageCompose extends BaseActivity implements OnClickListener,
                 builder.setAdapter(adapter, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        IdentityContainer container = (IdentityContainer) adapter.getItem(which);
-                        onAccountChosen(container.account, container.identity);
+                        Object item = adapter.getItem(which);
+                        if (item == IdentityAdapter.CUSTOM_ADDRESS_ITEM) {
+                            customFromAddressDialog.show(context, identity.getEmail(),
+                                    MessageCompose.this::onCustomFromAddressChosen);
+                        } else {
+                            IdentityContainer container = (IdentityContainer) item;
+                            onAccountChosen(container.account, container.identity);
+                        }
                     }
                 });
 
