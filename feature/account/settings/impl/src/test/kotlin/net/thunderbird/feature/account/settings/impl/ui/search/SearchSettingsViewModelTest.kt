@@ -129,6 +129,41 @@ class SearchSettingsViewModelTest {
     }
 
     @Test
+    fun `should initialize server full text search from legacy account`() = runTest {
+        val vm = createViewModel(
+            getAccountName = { flowOf(Outcome.success("My Account")) },
+            getLegacyAccount = { Outcome.success(dummyLegacyAccount(it).copy(isRemoteSearchFullText = true)) },
+            updateSearchSettings = { _, _ -> Outcome.success(Unit) },
+        )
+
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.serverFullTextSearch).isEqualTo(true)
+    }
+
+    @Test
+    fun `should update server full text search and update state on success`() = runTest {
+        var capturedCommand: AccountSettingsDomainContract.UpdateSearchSettingsCommand? = null
+        val vm = createViewModel(
+            getAccountName = { flowOf(Outcome.success("My Account")) },
+            getLegacyAccount = { Outcome.success(dummyLegacyAccount(it)) },
+            updateSearchSettings = { _, command ->
+                capturedCommand = command
+                Outcome.success(Unit)
+            },
+        )
+        advanceUntilIdle()
+
+        vm.event(SearchSettingsContract.Event.OnServerFullTextSearchToggle(true))
+        advanceUntilIdle()
+
+        assertThat(capturedCommand).isEqualTo(
+            AccountSettingsDomainContract.UpdateSearchSettingsCommand.UpdateServerFullTextSearch(true),
+        )
+        assertThat(vm.state.value.serverFullTextSearch).isEqualTo(true)
+    }
+
+    @Test
     fun `should emit navigate back effect when back pressed`() = runTest {
         val vm = createViewModel(
             getAccountName = { flowOf(Outcome.success("My Account")) },
