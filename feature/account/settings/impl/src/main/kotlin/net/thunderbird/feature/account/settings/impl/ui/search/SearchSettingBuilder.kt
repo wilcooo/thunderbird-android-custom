@@ -18,6 +18,7 @@ class SearchSettingBuilder(
     ): Settings {
         val settings = mutableListOf<Setting>()
         settings += serverSearchLimit(state.serverSearchLimit)
+        settings += serverFullTextSearch(state.serverFullTextSearch)
         return settings.toImmutableList()
     }
 
@@ -56,6 +57,13 @@ class SearchSettingBuilder(
         displayValueAsSecondaryText = true,
         value = value,
         options = selectOptions,
+    )
+
+    private fun serverFullTextSearch(value: Boolean): Setting = SettingValue.Switch(
+        id = SearchSettingId.SERVER_FULL_TEXT_SEARCH,
+        title = { resources.stringResource(R.string.account_settings_remote_search_full_text_label) },
+        description = { resources.stringResource(R.string.account_settings_remote_search_full_text_summary) },
+        value = value,
     )
 }
 
