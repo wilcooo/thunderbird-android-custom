@@ -119,6 +119,36 @@ internal class UpdateSearchSettingsTest {
             .isEqualTo(0)
     }
 
+    @Test
+    fun `should update remote full text search`() = runTest {
+        val accountId = AccountIdFactory.create()
+
+        var updatedAccount: LegacyAccount? = null
+        val existing = createLegacyAccount(accountId)
+
+        val repository = object : LegacyAccountRepository {
+            override fun observeById(id: AccountId) = flowOf(existing)
+
+            override suspend fun update(
+                accountId: AccountId,
+                transform: (LegacyAccount) -> LegacyAccount,
+            ): LegacyAccount? =
+                observeById(accountId).firstOrNull()?.let(transform)?.also { updatedAccount = it }
+        }
+
+        val testSubject = UpdateSearchSettings(repository)
+
+        val result = testSubject(
+            accountId,
+            AccountSettingsDomainContract.UpdateSearchSettingsCommand
+                .UpdateServerFullTextSearch(true),
+        )
+        val updated = updatedAccount ?: error("Account was not updated")
+        assertThat(result).isInstanceOf(Outcome.Success::class)
+        assertThat(updated.isRemoteSearchFullText).isEqualTo(true)
+        assertThat(updated.remoteSearchNumResults).isEqualTo(existing.remoteSearchNumResults)
+    }
+
     private companion object {
         fun createLegacyAccount(
             id: AccountId,
