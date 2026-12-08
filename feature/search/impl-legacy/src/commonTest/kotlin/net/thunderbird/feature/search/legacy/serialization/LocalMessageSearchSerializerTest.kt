@@ -60,6 +60,22 @@ class LocalMessageSearchSerializerTest {
     }
 
     @Test
+    fun `should round-trip serialize and deserialize remote search query`() {
+        // Arrange
+        val search = LocalMessageSearch().apply {
+            isManualSearch = true
+            remoteSearchQuery = "from:example.com \"order confirmation\""
+        }
+
+        // Act
+        val bytes = LocalMessageSearchSerializer.serialize(search)
+        val result = LocalMessageSearchSerializer.deserialize(bytes)
+
+        // Assert
+        assertThat(result.remoteSearchQuery).isEqualTo(search.remoteSearchQuery)
+    }
+
+    @Test
     fun `should round-trip serialize and deserialize search with account id`() {
         // Arrange
         val search = LocalMessageSearch()
