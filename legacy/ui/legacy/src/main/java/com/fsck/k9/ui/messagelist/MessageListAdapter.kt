@@ -19,6 +19,9 @@ import com.fsck.k9.ui.messagelist.item.FooterViewHolder
 import com.fsck.k9.ui.messagelist.item.MessageListViewHolder
 import com.fsck.k9.ui.messagelist.item.MessageViewHolder
 import com.fsck.k9.ui.messagelist.item.MessageViewHolderColors
+import com.fsck.k9.ui.messagelist.item.SearchNoticeAction
+import com.fsck.k9.ui.messagelist.item.SearchNoticeUi
+import com.fsck.k9.ui.messagelist.item.SearchNoticeViewHolder
 import net.thunderbird.core.android.common.contact.ContactRepository
 import net.thunderbird.core.featureflag.FeatureFlagProvider
 import net.thunderbird.core.featureflag.FeatureFlagResult
@@ -30,10 +33,12 @@ import net.thunderbird.feature.notification.api.ui.action.NotificationAction
 
 private const val FOOTER_ID = 1L
 private const val IN_APP_NOTIFICATION_BANNER_INLINE_LIST_ID = -1L
+private const val SEARCH_NOTICES_ID = -2L
 
 private const val TYPE_MESSAGE = 0
 private const val TYPE_FOOTER = 1
 private const val TYPE_IN_APP_NOTIFICATION_BANNER_INLINE_LIST = 2
+private const val TYPE_SEARCH_NOTICES = 3
 
 @Suppress("LongParameterList")
 class MessageListAdapter internal constructor(
@@ -222,6 +227,12 @@ class MessageListAdapter internal constructor(
 
             TYPE_FOOTER -> FooterViewHolder.create(layoutInflater, parent, footerClickListener)
 
+            TYPE_SEARCH_NOTICES -> SearchNoticeViewHolder(
+                view = ComposeView(context = parent.context),
+                themeProvider = themeProvider,
+                onActionClick = listItemListener::onSearchNoticeActionClicked,
+            )
+
             TYPE_IN_APP_NOTIFICATION_BANNER_INLINE_LIST if isInAppNotificationEnabled ->
                 BannerInlineListInAppNotificationViewHolder(
                     view = ComposeView(context = parent.context),
@@ -291,6 +302,11 @@ class MessageListAdapter internal constructor(
                 val footerViewHolder = holder as FooterViewHolder
                 val footer = viewItems[position] as MessageListViewItem.Footer
                 footerViewHolder.bind(footer.text)
+            }
+
+            TYPE_SEARCH_NOTICES -> {
+                val searchNotices = viewItems[position] as MessageListViewItem.SearchNotices
+                (holder as SearchNoticeViewHolder).bind(searchNotices.notices)
             }
 
             else -> {
@@ -402,6 +418,7 @@ private class MessageListDiffCallback(
                 if newItem is MessageListViewItem.Message -> oldItem.item.uniqueId == newItem.item.uniqueId
 
             is MessageListViewItem.Footer if newItem is MessageListViewItem.Footer -> true
+            is MessageListViewItem.SearchNotices if newItem is MessageListViewItem.SearchNotices -> true
             else -> false
         }
     }
@@ -418,6 +435,8 @@ interface MessageListItemActionListener {
     fun onFooterClicked()
     fun filterInAppNotificationEvents(notification: InAppNotification): Boolean
     fun onNotificationActionClicked(action: NotificationAction)
+
+    fun onSearchNoticeActionClicked(action: SearchNoticeAction) = Unit
 }
 
 sealed interface MessageListViewItem {
@@ -437,5 +456,10 @@ sealed interface MessageListViewItem {
     data class Footer(val text: String) : MessageListViewItem {
         override val viewId: Long = FOOTER_ID
         override val viewType: Int = TYPE_FOOTER
+    }
+
+    data class SearchNotices(val notices: List<SearchNoticeUi>) : MessageListViewItem {
+        override val viewId: Long = SEARCH_NOTICES_ID
+        override val viewType: Int = TYPE_SEARCH_NOTICES
     }
 }
