@@ -42,4 +42,5 @@ internal val messageListUiDiModule = module {
         )
     }
     single { SortTypeToastProvider() }
+    factory { SearchSuggestions(messageStoreManager = get()) }
 }
