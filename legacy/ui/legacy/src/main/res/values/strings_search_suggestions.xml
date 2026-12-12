@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Descriptions of search operators, shown under suggestions while typing a search. Operators like from: or in: are never translated. -->
+    <string name="search_suggestion_from">From a sender, e.g. from:alice</string>
+    <string name="search_suggestion_to">To a recipient</string>
+    <string name="search_suggestion_cc">With a recipient in Cc</string>
+    <string name="search_suggestion_bcc">With a recipient in Bcc</string>
+    <string name="search_suggestion_subject">With words in the subject</string>
+    <string name="search_suggestion_in">In a folder, or in:anywhere</string>
+    <string name="search_suggestion_is">Unread, read, starred or unstarred</string>
+    <string name="search_suggestion_has">With attachments</string>
+    <string name="search_suggestion_after">On or after a date, e.g. after:2024/01/31</string>
+    <string name="search_suggestion_before">Before a date, e.g. before:2024/01/31</string>
+    <string name="search_suggestion_newer_than">Newer than a number of days, weeks, months or years, e.g. 7d</string>
+    <string name="search_suggestion_older_than">Older than a number of days, weeks, months or years, e.g. 1y</string>
+
+    <string name="search_suggestion_in_anywhere">All folders</string>
+    <string name="search_suggestion_relative_day">1 day</string>
+    <string name="search_suggestion_relative_week">1 week</string>
+    <string name="search_suggestion_relative_month">1 month</string>
+    <string name="search_suggestion_relative_year">1 year</string>
+</resources>

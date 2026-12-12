@@ -236,6 +236,7 @@ class LegacyMessageListFragment :
     private lateinit var adapter: MessageListAdapter
 
     private var searchView: SearchView? = null
+    private val searchSuggestions: SearchSuggestions by inject()
     private var initialSearchViewQuery: String? = null
     private var initialSearchViewIconified = true
 
@@ -1199,6 +1200,7 @@ class LegacyMessageListFragment :
 
         searchView.setQuery(initialSearchViewQuery, false)
         searchView.isIconified = initialSearchViewIconified
+        searchSuggestions.attach(searchView, account?.id)
 
         this.searchView = searchView
     }
