@@ -176,6 +176,25 @@ class SearchNoticeProviderTest {
     }
 
     @Test
+    fun `server search should search the searched folders that are on the server`() {
+        // Act
+        val allFolders = testSubject.getServerSearchFolderIds(
+            "bob -in:receipts",
+            account,
+            searchedFolderIds = emptyList(),
+        )
+        val someFolders = testSubject.getServerSearchFolderIds(
+            "bob in:trash in:outbox",
+            account,
+            searchedFolderIds = listOf(TRASH.id, OUTBOX.id),
+        )
+
+        // Assert
+        assertThat(allFolders).containsExactly(INBOX.id, SENT.id, OLD_STUFF.id)
+        assertThat(someFolders).containsExactly(TRASH.id)
+    }
+
+    @Test
     fun `search of several accounts should only report problems with the query, not with folders`() {
         // Act
         val result = testSubject.getNotices("form:bob in:nothing", account = null, searchedFolderIds = emptyList())
@@ -207,11 +226,31 @@ class SearchNoticeProviderTest {
 
     private companion object {
         val INBOX = SearchableFolder(id = FolderIdFactory.create(), name = "INBOX", serverId = "INBOX")
-        val SENT = SearchableFolder(id = FolderIdFactory.create(), name = "Sent", serverId = "Sent", isSyncEnabled = false)
-        val TRASH = SearchableFolder(id = FolderIdFactory.create(), name = "Trash", serverId = "Trash", isSyncEnabled = false)
-        val SPAM = SearchableFolder(id = FolderIdFactory.create(), name = "Spam", serverId = "Spam", isSyncEnabled = false)
+        val SENT = SearchableFolder(
+            id = FolderIdFactory.create(),
+            name = "Sent",
+            serverId = "Sent",
+            isSyncEnabled = false,
+        )
+        val TRASH = SearchableFolder(
+            id = FolderIdFactory.create(),
+            name = "Trash",
+            serverId = "Trash",
+            isSyncEnabled = false,
+        )
+        val SPAM = SearchableFolder(
+            id = FolderIdFactory.create(),
+            name = "Spam",
+            serverId = "Spam",
+            isSyncEnabled = false,
+        )
         val RECEIPTS = SearchableFolder(id = FolderIdFactory.create(), name = "Receipts", serverId = "Receipts")
-        val OLD_STUFF = SearchableFolder(id = FolderIdFactory.create(), name = "Old Stuff", serverId = "Old Stuff", isSyncEnabled = false)
+        val OLD_STUFF = SearchableFolder(
+            id = FolderIdFactory.create(),
+            name = "Old Stuff",
+            serverId = "Old Stuff",
+            isSyncEnabled = false,
+        )
         val OUTBOX = SearchableFolder(
             id = FolderIdFactory.create(),
             name = "Outbox",

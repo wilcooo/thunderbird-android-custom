@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Action of the notice above search results that lists folders that aren't synced -->
+    <string name="search_notice_search_server_action">Search on server</string>
+</resources>
