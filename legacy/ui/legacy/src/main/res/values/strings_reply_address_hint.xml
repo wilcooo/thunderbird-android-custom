@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Hint above a reply to a message that was sent to another address at the domain of one of the user's identities -->
+
+    <!-- %s is the address the message was sent to, e.g. "shop@example.org" -->
+    <string name="reply_address_hint_title">Sent to %s</string>
+    <!-- %1$s is the address the reply is sent from, %2$s is a domain, e.g. "example.org" -->
+    <string name="reply_address_hint_text">That address isn\'t one of your identities, so you\'re replying from %1$s. If every address at %2$s belongs to you, replies can always come from the address a message was sent to.</string>
+    <string name="reply_address_hint_reply_from_address_action">Reply from it</string>
+    <string name="reply_address_hint_use_every_address_action">Use every address</string>
+    <!-- %s is a domain, e.g. "example.org" -->
+    <string name="reply_address_hint_every_address_used">Replies to any address at %s now come from that address. You can turn this off in the identity\'s settings.</string>
+</resources>

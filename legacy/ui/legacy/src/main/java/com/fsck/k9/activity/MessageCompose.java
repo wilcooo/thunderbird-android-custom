@@ -70,6 +70,7 @@ import com.fsck.k9.K9;
 import com.fsck.k9.activity.MessageLoaderHelper.MessageLoaderCallbacks;
 import com.fsck.k9.activity.compose.AttachmentPresenter;
 import com.fsck.k9.activity.compose.CustomFromAddressDialog;
+import com.fsck.k9.activity.compose.ReplyAddressHintBanner;
 import com.fsck.k9.activity.compose.AttachmentPresenter.AttachmentMvpView;
 import com.fsck.k9.activity.compose.AttachmentPresenter.WaitingAction;
 import com.fsck.k9.activity.compose.ComposeCryptoStatus;
@@ -151,6 +152,7 @@ import net.thunderbird.core.common.mail.Flag;
 import net.thunderbird.core.featureflag.FeatureFlagProvider;
 import net.thunderbird.core.featureflag.keys.GeneratedFeatureFlagKey;
 import net.thunderbird.core.preference.GeneralSettingsManager;
+import net.thunderbird.core.ui.theme.api.FeatureThemeProvider;
 import net.thunderbird.core.ui.theme.manager.ThemeManager;
 import net.thunderbird.feature.account.AccountId;
 import net.thunderbird.feature.account.AccountIdFactory;
@@ -261,6 +263,8 @@ public class MessageCompose extends BaseActivity implements OnClickListener,
     private final HtmlSignatureSanitizer htmlSignatureSanitizer = DI.get(HtmlSignatureSanitizer.class);
     private final CustomFromAddressDialog customFromAddressDialog =
             new CustomFromAddressDialog(DI.get(EmailAddressValidator.class));
+    private final ReplyAddressHintBanner replyAddressHintBanner =
+            new ReplyAddressHintBanner(DI.get(LegacyAccountManager.class), DI.get(FeatureThemeProvider.class));
 
     private final IntentDataMapper indentDataMapper = DI.get(IntentDataMapper.class);
 
@@ -1633,6 +1637,8 @@ public class MessageCompose extends BaseActivity implements OnClickListener,
 
         if (action == Action.REPLY || action == Action.REPLY_ALL) {
             setIdentityFromMessage(message);
+            replyAddressHintBanner.show(findViewById(R.id.reply_address_hint), account, message, identity,
+                    this::switchToIdentity);
         }
 
     }
