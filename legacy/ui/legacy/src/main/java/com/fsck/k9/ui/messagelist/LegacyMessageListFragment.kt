@@ -62,6 +62,7 @@ import com.fsck.k9.mail.AuthType
 import com.fsck.k9.mailstore.LocalStoreProvider
 import com.fsck.k9.search.SearchNoticeProvider
 import com.fsck.k9.search.SearchNotices
+import com.fsck.k9.search.ServerFolderSearch
 import com.fsck.k9.search.getLegacyAccounts
 import com.fsck.k9.search.isNewMessages
 import com.fsck.k9.search.isUnified
@@ -198,6 +199,7 @@ class LegacyMessageListFragment :
     private val avatarMonogramCreator: AvatarMonogramCreator by inject()
     private val relativeDateTimeFormatter: RelativeDateTimeFormatter by inject()
     private val searchNoticeProvider: SearchNoticeProvider by inject()
+    private val serverFolderSearch: ServerFolderSearch by inject()
     private var searchNotices: SearchNotices? = null
     private var isSearchResultLoaded = false
     private val isShowingSearchNotices: Boolean
@@ -969,7 +971,7 @@ class LegacyMessageListFragment :
     }
 
     private fun onRemoteSearchRequested() {
-        val folderId = currentFolder!!.databaseId
+        val folderId = currentFolder?.databaseId ?: return searchServerInFolders()
         val queryString = localSearch.remoteSearchArguments
 
         isRemoteSearch = true
@@ -1916,7 +1918,7 @@ class LegacyMessageListFragment :
 
                 // Send a remoteSearchFinished() message for good measure.
                 activityListener.remoteSearchFinished(
-                    currentFolder!!.databaseId,
+                    currentFolder?.databaseId ?: -1L,
                     0,
                     searchAccount.remoteSearchNumResults,
                     null,
@@ -2048,7 +2050,7 @@ class LegacyMessageListFragment :
     private val isRemoteSearchAllowed: Boolean
         get() = isManualSearch &&
             !isRemoteSearch &&
-            isSingleFolderMode &&
+            isSingleAccountMode &&
             (account?.id?.let { messagingController.isPushCapable(it) } == true)
 
     fun onSearchRequested(query: String): Boolean {
@@ -2084,7 +2086,8 @@ class LegacyMessageListFragment :
             items
         } else {
             val noticesItem = MessageListViewItem.SearchNotices(
-                SearchNoticeFormatter(resources, folderNameFormatter).format(visibleNotices),
+                SearchNoticeFormatter(resources, folderNameFormatter, canSearchServer = isRemoteSearchAllowed)
+                    .format(visibleNotices),
             )
             val position = items.count { it is MessageListViewItem.InAppNotificationBannerList }
             items.toMutableList().apply { add(position, noticesItem) }
@@ -2098,6 +2101,39 @@ class LegacyMessageListFragment :
                 // Replace the current search instead of adding another one to go back to.
                 (activity as? MessageSearchActivity)?.finish()
             }
+
+            is SearchNoticeAction.SearchServer -> {
+                if (!isRemoteSearch) onRemoteSearch()
+                // Without the action, now that the server is searched
+                showSearchNotices()
+            }
+        }
+    }
+
+    /**
+     * Searches the folders of a search in several folders on the server, like [onRemoteSearchRequested] does for a
+     * search in one folder. Messages found on the server are downloaded, so the search results show them.
+     */
+    private fun searchServerInFolders() {
+        val account = this.account ?: return
+        val query = localSearch.remoteSearchQuery ?: return
+        val searchedFolderIds = localSearch.folderIds
+
+        isRemoteSearch = true
+        swipeRefreshLayout?.isEnabled = false
+        invalidateMenu()
+
+        lifecycleScope.launch {
+            val folderIds = withContext(Dispatchers.IO) {
+                searchNoticeProvider.getServerSearchFolderIds(query, account, searchedFolderIds)
+            }
+            remoteSearchFuture = serverFolderSearch.search(
+                account.id,
+                folderIds,
+                localSearch.remoteSearchArguments,
+                activityListener,
+            )
+            legacyViewModel.getMessageListLiveData().value?.let(::updateEmptyState)
         }
     }
 

@@ -36,6 +36,11 @@ sealed interface SearchNoticeAction {
      * Runs [query] instead of the current search, e.g. with a typo fixed.
      */
     data class Search(override val label: String, val query: String) : SearchNoticeAction
+
+    /**
+     * Searches the searched folders on the server, see [com.fsck.k9.search.ServerFolderSearch].
+     */
+    data class SearchServer(override val label: String) : SearchNoticeAction
 }
 
 class SearchNoticeViewHolder(
