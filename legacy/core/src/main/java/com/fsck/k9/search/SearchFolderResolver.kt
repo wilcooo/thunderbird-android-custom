@@ -10,7 +10,7 @@ import net.thunderbird.feature.mail.folder.FolderRole
  *
  * A term names a special folder by role (`in:sent`, `in:trash`, …) or any folder by its name (`in:receipts`).
  * `in:anywhere` (or `in:all`, `in:everywhere`) searches all folders. Terms that don't name a folder of the account are
- * ignored.
+ * ignored, and listed in [SearchFolderScope.unknownFolderNames].
  */
 class SearchFolderResolver(
     private val getFolderIdForRole: (LegacyAccount, FolderRole) -> Long?,
@@ -21,6 +21,7 @@ class SearchFolderResolver(
         var isAnywhere = false
         val folderIds = mutableListOf<Long>()
         val excludedFolderIds = mutableListOf<Long>()
+        val unknownFolderNames = mutableListOf<String>()
 
         for (term in query.folders) {
             if (term.name in ANYWHERE_NAMES) {
@@ -29,11 +30,11 @@ class SearchFolderResolver(
                 val folderId = ROLE_NAMES[term.name]?.let { role -> getFolderIdForRole(account, role) }
                     ?: folders.firstOrNull { folder -> folder.matches(term.name) }?.id
                 val targetIds = if (term.isNegated) excludedFolderIds else folderIds
-                folderId?.let(targetIds::add)
+                if (folderId != null) targetIds.add(folderId) else unknownFolderNames.add(term.name)
             }
         }
 
-        return SearchFolderScope(isAnywhere, folderIds, excludedFolderIds)
+        return SearchFolderScope(isAnywhere, folderIds, excludedFolderIds, unknownFolderNames)
     }
 
     private fun SearchableFolder.matches(name: String): Boolean {
@@ -59,7 +60,13 @@ class SearchFolderResolver(
     }
 }
 
-data class SearchableFolder(val id: Long, val name: String, val serverId: String?)
+data class SearchableFolder(
+    val id: Long,
+    val name: String,
+    val serverId: String?,
+    val isLocalOnly: Boolean = false,
+    val isSyncEnabled: Boolean = true,
+)
 
 /**
  * The folders a search is limited to.
@@ -67,11 +74,13 @@ data class SearchableFolder(val id: Long, val name: String, val serverId: String
  * @property isAnywhere `true` if the query asked to search all folders.
  * @property folderIds The folders the query asked to search in.
  * @property excludedFolderIds The folders the query asked to leave out.
+ * @property unknownFolderNames The names of the `in:` terms that don't name a folder of the account.
  */
 data class SearchFolderScope(
     val isAnywhere: Boolean,
     val folderIds: List<Long>,
     val excludedFolderIds: List<Long>,
+    val unknownFolderNames: List<String> = emptyList(),
 ) {
     /**
      * `true` if the query doesn't say which folders to search, so the default should be used.

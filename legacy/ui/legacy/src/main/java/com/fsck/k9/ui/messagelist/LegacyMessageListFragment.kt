@@ -60,6 +60,8 @@ import com.fsck.k9.helper.Utility
 import com.fsck.k9.helper.mapToSet
 import com.fsck.k9.mail.AuthType
 import com.fsck.k9.mailstore.LocalStoreProvider
+import com.fsck.k9.search.SearchNoticeProvider
+import com.fsck.k9.search.SearchNotices
 import com.fsck.k9.search.getLegacyAccounts
 import com.fsck.k9.search.isNewMessages
 import com.fsck.k9.search.isUnified
@@ -89,6 +91,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import net.thunderbird.components.core.logging.Logger
 import net.thunderbird.components.core.outcome.Outcome
 import net.thunderbird.core.android.account.Expunge
@@ -193,6 +196,11 @@ class LegacyMessageListFragment :
     private val contactRepository: ContactRepository by inject()
     private val avatarMonogramCreator: AvatarMonogramCreator by inject()
     private val relativeDateTimeFormatter: RelativeDateTimeFormatter by inject()
+    private val searchNoticeProvider: SearchNoticeProvider by inject()
+    private var searchNotices: SearchNotices? = null
+    private var isSearchResultLoaded = false
+    private val isShowingSearchNotices: Boolean
+        get() = adapter.viewItems.any { it is MessageListViewItem.SearchNotices }
 
     private val chooseFolderForMoveLauncher: ActivityResultLauncher<ChooseFolderResultContract.Input> =
         registerForActivityResult(ChooseFolderResultContract(ChooseFolderActivity.Action.MOVE)) { result ->
@@ -333,6 +341,7 @@ class LegacyMessageListFragment :
         }
 
         adapter = createMessageListAdapter()
+        loadSearchNotices()
 
         var observedDateTimeFormat = messageListSettings.dateTimeFormat
         generalSettingsManager.getSettingsFlow()
@@ -2044,6 +2053,47 @@ class LegacyMessageListFragment :
         return fragmentListener.startSearch(query, account?.id, folderId)
     }
 
+    private fun loadSearchNotices() {
+        val query = localSearch.remoteSearchQuery?.takeIf { localSearch.isManualSearch } ?: return
+        val searchAccount = account
+        val searchedFolderIds = localSearch.folderIds
+
+        lifecycleScope.launch {
+            searchNotices = withContext(Dispatchers.IO) {
+                searchNoticeProvider.getNotices(query, searchAccount, searchedFolderIds)
+            }
+            showSearchNotices()
+            legacyViewModel.getMessageListLiveData().value?.let(::updateEmptyState)
+        }
+    }
+
+    /**
+     * Shows the [searchNotices] above the search results, once both are loaded, so they don't jump around.
+     */
+    private fun showSearchNotices(isMessageListLoaded: Boolean = false) {
+        if (isMessageListLoaded) isSearchResultLoaded = true
+        val notices = searchNotices
+        if (notices == null || !isSearchResultLoaded) return
+
+        val items = adapter.viewItems.filter { it !is MessageListViewItem.SearchNotices }
+        val visibleNotices = notices.visibleNotices(hasResults = items.any { it is MessageListViewItem.Message })
+        adapter.viewItems = if (visibleNotices.isEmpty()) {
+            items
+        } else {
+            val noticesItem = MessageListViewItem.SearchNotices(
+                SearchNoticeFormatter(resources, folderNameFormatter).format(visibleNotices),
+            )
+            val position = items.count { it is MessageListViewItem.InAppNotificationBannerList }
+            items.toMutableList().apply { add(position, noticesItem) }
+        }
+    }
+
+    override fun onSearchNoticeActionClicked(query: String) {
+        onSearchRequested(query)
+        // Replace the current search instead of adding another one to go back to.
+        (activity as? MessageSearchActivity)?.finish()
+    }
+
     private fun setMessageList(messageListInfo: MessageListInfo) {
         val messageListItems = messageListInfo.messageListItems
         if (isThreadDisplay && messageListItems.isEmpty()) {
@@ -2077,6 +2127,7 @@ class LegacyMessageListFragment :
             }
             addAll(messageListItems.map { MessageListViewItem.Message(it) })
         }
+        showSearchNotices(isMessageListLoaded = true)
         updateEmptyState(messageListInfo)
 
         rememberedSelected?.let {
@@ -2110,8 +2161,8 @@ class LegacyMessageListFragment :
         val isEmpty = messageListInfo.messageListItems.isEmpty()
         isShowingUnsyncedFolders = isEmpty && messageListInfo.hasUnsyncedFolders
 
-        // Results of a running remote search are still to come
-        val isShowingEmptyState = isEmpty && remoteSearchFuture == null
+        // Results of a running remote search are still to come. Search notices explain an empty result better.
+        val isShowingEmptyState = isEmpty && remoteSearchFuture == null && !isShowingSearchNotices
 
         val emptyView = emptyView ?: return
         emptyView.isVisible = isShowingEmptyState
