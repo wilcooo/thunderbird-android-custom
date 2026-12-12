@@ -14,6 +14,7 @@ import net.thunderbird.feature.mail.folder.api.Folder
 class SearchNoticeFormatter(
     private val resources: Resources,
     private val folderNameFormatter: FolderNameFormatter,
+    private val canSearchServer: Boolean = false,
 ) {
     fun format(notices: List<SearchNotice>): List<SearchNoticeUi> = notices.map(::format)
 
@@ -70,16 +71,22 @@ class SearchNoticeFormatter(
             ),
         )
 
-        is SearchNotice.UnsyncedFolders -> SearchNoticeUi(
-            title = resources.getQuantityString(
-                R.plurals.search_notice_unsynced_folders_title,
-                notice.folders.size,
-                notice.folders.size,
-            ),
-            text = resources.getString(R.string.search_notice_unsynced_folders_text, folderList(notice.folders)),
-            action = null,
-        )
+        is SearchNotice.UnsyncedFolders -> formatUnsyncedFolders(notice)
     }
+
+    private fun formatUnsyncedFolders(notice: SearchNotice.UnsyncedFolders) = SearchNoticeUi(
+        title = resources.getQuantityString(
+            R.plurals.search_notice_unsynced_folders_title,
+            notice.folders.size,
+            notice.folders.size,
+        ),
+        text = resources.getString(R.string.search_notice_unsynced_folders_text, folderList(notice.folders)),
+        action = if (canSearchServer) {
+            SearchNoticeAction.SearchServer(resources.getString(R.string.search_notice_search_server_action))
+        } else {
+            null
+        },
+    )
 
     private fun searchAction(label: String?, query: String?): SearchNoticeAction? {
         return if (label != null && query != null) SearchNoticeAction.Search(label, query) else null

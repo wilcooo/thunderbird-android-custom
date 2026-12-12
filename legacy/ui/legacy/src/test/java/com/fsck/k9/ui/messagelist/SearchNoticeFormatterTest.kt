@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.k9mail.legacy.ui.folder.FolderNameFormatter
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.isEqualTo
 import com.fsck.k9.search.SearchNotice
 import com.fsck.k9.ui.messagelist.item.SearchNoticeAction
 import com.fsck.k9.ui.messagelist.item.SearchNoticeUi
@@ -90,6 +91,22 @@ class SearchNoticeFormatterTest : RobolectricTest() {
                 action = null,
             ),
         )
+    }
+
+    @Test
+    fun `unsynced folders should offer to search on the server if possible`() {
+        // Arrange
+        val serverSearchSubject = SearchNoticeFormatter(
+            context.resources,
+            FolderNameFormatter(context.resources),
+            canSearchServer = true,
+        )
+
+        // Act
+        val result = serverSearchSubject.format(listOf(SearchNotice.UnsyncedFolders(listOf(INBOX))))
+
+        // Assert
+        assertThat(result.single().action).isEqualTo(SearchNoticeAction.SearchServer(label = "Search on server"))
     }
 
     private companion object {

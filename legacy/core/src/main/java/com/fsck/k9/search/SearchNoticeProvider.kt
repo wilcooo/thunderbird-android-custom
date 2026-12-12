@@ -36,6 +36,21 @@ class SearchNoticeProvider(
         return SearchNotices(notices)
     }
 
+    /**
+     * Returns the folders a search looks in that are on the server, to search them there too. Like for
+     * [SearchNotice.UnsyncedFolders], a search in all folders leaves out trash, spam and excluded folders.
+     *
+     * @param query The query as the user entered it.
+     * @param account The account that was searched.
+     * @param searchedFolderIds The folders that were searched, or an empty list if all folders were searched.
+     */
+    fun getServerSearchFolderIds(query: String, account: LegacyAccount, searchedFolderIds: List<Long>): List<Long> {
+        val scope = searchFolderResolver.resolve(searchQueryParser.parse(query), account)
+        return searchedFolders(scope, getFolders(account.id), account, searchedFolderIds)
+            .filter { folder -> !folder.isLocalOnly }
+            .map { folder -> folder.id }
+    }
+
     private fun getTextNotices(query: String, parsedQuery: SearchQuery): List<SearchNotice> {
         return parsedQuery.clauses.flatten()
             .filterIsInstance<SearchTerm.Text>()
@@ -95,13 +110,7 @@ class SearchNoticeProvider(
             )
         }
 
-        val searchedFolders = if (isAllFolders) {
-            // Trash and spam rarely matter, and are often not synced on purpose.
-            val ignoredFolderIds = scope.excludedFolderIds + listOfNotNull(account.trashFolderId, account.spamFolderId)
-            folders.filter { it.id !in ignoredFolderIds }
-        } else {
-            folders.filter { it.id in searchedFolderIds }
-        }
+        val searchedFolders = searchedFolders(scope, folders, account, searchedFolderIds)
 
         val searchedFoldersNotice = if (isAllFolders) {
             null
@@ -120,6 +129,21 @@ class SearchNoticeProvider(
         }
 
         return unknownFolderNotices + listOfNotNull(searchedFoldersNotice, unsyncedFoldersNotice)
+    }
+
+    private fun searchedFolders(
+        scope: SearchFolderScope,
+        folders: List<SearchableFolder>,
+        account: LegacyAccount,
+        searchedFolderIds: List<Long>,
+    ): List<SearchableFolder> {
+        return if (searchedFolderIds.isEmpty()) {
+            // Trash and spam rarely matter, and are often not synced on purpose.
+            val ignoredFolderIds = scope.excludedFolderIds + listOfNotNull(account.trashFolderId, account.spamFolderId)
+            folders.filter { it.id !in ignoredFolderIds }
+        } else {
+            folders.filter { it.id in searchedFolderIds }
+        }
     }
 
     private fun SearchableFolder.toFolder(account: LegacyAccount): Folder {

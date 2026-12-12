@@ -4,6 +4,7 @@ import android.content.Context
 import app.k9mail.legacy.mailstore.MessageStoreManager
 import net.thunderbird.core.android.common.coreAndroidCommonDiModule
 import com.fsck.k9.autocrypt.autocryptDiModule
+import com.fsck.k9.controller.MessagingController
 import com.fsck.k9.controller.controllerDiModule
 import com.fsck.k9.controller.push.controllerPushDiModule
 import com.fsck.k9.crypto.openPgpDiModule
@@ -27,6 +28,7 @@ import com.fsck.k9.search.LocalSearchQueryConverter
 import com.fsck.k9.search.SearchFolderResolver
 import com.fsck.k9.search.SearchNoticeProvider
 import com.fsck.k9.search.SearchableFolder
+import com.fsck.k9.search.ServerFolderSearch
 import com.fsck.k9.search.folderIdFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.GlobalScope
@@ -88,6 +90,14 @@ val legacyCoreDiModule = module {
             searchQueryParser = get(),
             searchFolderResolver = get(),
             getFolders = get<MessageStoreManager>()::getSearchableFolders,
+        )
+    }
+    single {
+        val messagingController = get<MessagingController>()
+        ServerFolderSearch(
+            searchFolder = { accountId, folderId, query, listener ->
+                messagingController.searchRemoteMessagesSynchronous(accountId, folderId, query, null, null, listener)
+            },
         )
     }
 }
