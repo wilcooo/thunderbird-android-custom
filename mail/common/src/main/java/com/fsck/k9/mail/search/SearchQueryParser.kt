@@ -188,17 +188,20 @@ class SearchQueryParser(
         data class Term(val term: SearchTerm) : Token
     }
 
-    private companion object {
-        const val MONTHS_PER_YEAR = 12
+    companion object {
+        private const val MONTHS_PER_YEAR = 12
 
+        /**
+         * The names of the supported operators, e.g. `from` for `from:`.
+         */
         val OPERATORS = setOf(
             "from", "to", "cc", "bcc", "subject", "in", "label", "is", "has",
             "after", "since", "newer", "before", "older", "newer_than", "older_than",
         )
 
-        val ATTACHMENT_VALUES = setOf("attachment", "attachments")
+        private val ATTACHMENT_VALUES = setOf("attachment", "attachments")
 
-        val DATE_REGEX = Regex("""(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})""")
-        val RELATIVE_DATE_REGEX = Regex("""(\d{1,4})([dwmy])""")
+        private val DATE_REGEX = Regex("""(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})""")
+        private val RELATIVE_DATE_REGEX = Regex("""(\d{1,4})([dwmy])""")
     }
 }

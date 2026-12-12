@@ -42,7 +42,11 @@ class SearchFolderResolverTest {
 
         // Assert
         assertThat(result).isEqualTo(
-            SearchFolderScope(isAnywhere = false, folderIds = listOf(folderId(2)), excludedFolderIds = listOf(folderId(3), folderId(4))),
+            SearchFolderScope(
+                isAnywhere = false,
+                folderIds = listOf(folderId(2)),
+                excludedFolderIds = listOf(folderId(3), folderId(4)),
+            ),
         )
     }
 
@@ -53,7 +57,11 @@ class SearchFolderResolverTest {
 
         // Assert
         assertThat(result).isEqualTo(
-            SearchFolderScope(isAnywhere = false, folderIds = listOf(folderId(10)), excludedFolderIds = listOf(folderId(11), folderId(10))),
+            SearchFolderScope(
+                isAnywhere = false,
+                folderIds = listOf(folderId(10)),
+                excludedFolderIds = listOf(folderId(11), folderId(10)),
+            ),
         )
     }
 
@@ -73,7 +81,12 @@ class SearchFolderResolverTest {
 
         // Assert
         assertThat(result).isEqualTo(
-            SearchFolderScope(isAnywhere = true, folderIds = emptyList(), excludedFolderIds = listOf(folderId(3))),
+            SearchFolderScope(
+                isAnywhere = true,
+                folderIds = emptyList(),
+                excludedFolderIds = listOf(folderId(3)),
+                unknownFolderNames = listOf("doesnotexist"),
+            ),
         )
         assertThat(result.isUnspecified).isEqualTo(false)
     }

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notices shown above search results. Search operators like in:, is: or from: are never translated. -->
+
+    <!-- %s is a list of folder names -->
+    <string name="search_notice_searched_folders_title">Searched only in %s</string>
+    <string name="search_notice_searched_folders_text">Messages in other folders weren\'t searched.</string>
+    <string name="search_notice_search_all_folders_action">Search all folders</string>
+
+    <!-- %s is the folder name from the search, e.g. "recipts" -->
+    <string name="search_notice_unknown_folder_title">There\'s no folder named “%s”</string>
+    <string name="search_notice_unknown_folder_text">After in:, use the name of one of your folders, like in:receipts or in:\"old stuff\", or in:sent, in:archive or in:anywhere.</string>
+    <!-- %s is a folder name, e.g. "Receipts" -->
+    <string name="search_notice_unknown_folder_suggestion_text">Did you mean “%s”?</string>
+    <!-- %s is a folder name, e.g. "Receipts" -->
+    <string name="search_notice_unknown_folder_action">Search in %s</string>
+
+    <!-- %s is text from the search that looks like an operator, e.g. "form:" -->
+    <string name="search_notice_unknown_operator_title">“%s” isn\'t a search operator</string>
+    <!-- %1$s is the text that was searched instead, e.g. "form:bob" -->
+    <string name="search_notice_unknown_operator_text">It was searched for as text: “%1$s”.</string>
+    <!-- %1$s is the text that was searched instead, e.g. "form:bob"; %2$s is an operator, e.g. "from:" -->
+    <string name="search_notice_unknown_operator_suggestion_text">It was searched for as text: “%1$s”. Did you mean %2$s?</string>
+
+    <!-- %s is the part of the search that isn't valid, e.g. "is:unred" -->
+    <string name="search_notice_invalid_value_title">“%s” isn\'t valid</string>
+    <string name="search_notice_invalid_value_is_text">Use is:unread, is:read, is:starred or is:unstarred.</string>
+    <string name="search_notice_invalid_value_has_text">Use has:attachment.</string>
+    <!-- %s is an operator, e.g. "after:" -->
+    <string name="search_notice_invalid_value_date_text">Use a date like %s2024/01/31.</string>
+    <!-- %s is an operator, e.g. "newer_than:" -->
+    <string name="search_notice_invalid_value_relative_date_text">Use a number of days, weeks, months or years, like %s7d, 2w, 3m or 1y.</string>
+    <!-- %s is an operator, e.g. "from:" -->
+    <string name="search_notice_invalid_value_missing_text">Put what to search for right after %s, without a space.</string>
+
+    <!-- %s is a list of folder names -->
+    <string name="search_notice_unsynced_folders_text">Search only finds messages that are on this phone, and these folders don\'t sync: %s. To include a folder, turn on Enable sync in its folder settings.</string>
+
+    <!-- Used in a notice, e.g. "Use is:unread". %s is part of a search. -->
+    <string name="search_notice_use_action">Use %s</string>
+
+    <!-- %1$s is a list of folder names, %2$d is the number of other folders -->
+    <string name="search_notice_folder_list_more">%1$s and %2$d more</string>
+
+    <plurals name="search_notice_unsynced_folders_title">
+        <item quantity="one">%d folder isn\'t synced</item>
+        <item quantity="other">%d folders aren\'t synced</item>
+    </plurals>
+</resources>

@@ -25,6 +25,7 @@ import com.fsck.k9.power.powerDiModule
 import com.fsck.k9.preferences.preferencesDiModule
 import com.fsck.k9.search.LocalSearchQueryConverter
 import com.fsck.k9.search.SearchFolderResolver
+import com.fsck.k9.search.SearchNoticeProvider
 import com.fsck.k9.search.SearchableFolder
 import com.fsck.k9.search.folderIdFor
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,7 @@ import kotlinx.coroutines.GlobalScope
 import net.thunderbird.core.android.network.coreAndroidNetworkDiModule
 import net.thunderbird.core.preference.storage.DefaultStorageProvider
 import net.thunderbird.core.preference.storage.StorageProvider
+import net.thunderbird.feature.account.AccountId
 import net.thunderbird.feature.account.storage.legacy.featureAccountStorageLegacyDiModule
 import net.thunderbird.feature.mail.folder.api.OutboxFolderManager
 import org.koin.core.qualifier.named
@@ -76,14 +78,28 @@ val legacyCoreDiModule = module {
     factory { LocalSearchQueryConverter() }
     factory {
         val outboxFolderManager = get<OutboxFolderManager>()
-        val messageStoreManager = get<MessageStoreManager>()
         SearchFolderResolver(
             getFolderIdForRole = { account, role -> account.folderIdFor(role, outboxFolderManager) },
-            getFolders = { accountId ->
-                messageStoreManager.getMessageStore(accountId).getFolders(excludeLocalOnly = false) { folder ->
-                    SearchableFolder(id = folder.id, name = folder.name, serverId = folder.serverId)
-                }
-            },
+            getFolders = get<MessageStoreManager>()::getSearchableFolders,
+        )
+    }
+    factory {
+        SearchNoticeProvider(
+            searchQueryParser = get(),
+            searchFolderResolver = get(),
+            getFolders = get<MessageStoreManager>()::getSearchableFolders,
+        )
+    }
+}
+
+private fun MessageStoreManager.getSearchableFolders(accountId: AccountId): List<SearchableFolder> {
+    return getMessageStore(accountId).getFolders(excludeLocalOnly = false) { folder ->
+        SearchableFolder(
+            id = folder.id,
+            name = folder.name,
+            serverId = folder.serverId,
+            isLocalOnly = folder.isLocalOnly,
+            isSyncEnabled = folder.isSyncEnabled,
         )
     }
 }
